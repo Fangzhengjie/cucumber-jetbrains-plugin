@@ -15,6 +15,7 @@
     </ul>
     <p>Step definitions are detected for Java, Kotlin, Groovy, Scala, JavaScript/TypeScript, Python,
     Ruby, Go, Rust, C# and C++.</p>
+    <p>Released under the MIT License.</p>
   ]]></description>
 
   <idea-version since-build="262" />
