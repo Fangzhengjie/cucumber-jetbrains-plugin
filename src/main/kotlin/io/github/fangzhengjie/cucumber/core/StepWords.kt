@@ -10,7 +10,9 @@ package io.github.fangzhengjie.cucumber.core
  */
 object StepWords {
 
-  private val JVM = setOf("Given", "When", "Then", "And", "But", "Step")
+  // "ParameterType": a file that only registers cucumber-jvm parameter types holds no step
+  // definition but must still be read (JvmAdapter.parseParameterTypes).
+  private val JVM = setOf("Given", "When", "Then", "And", "But", "Step", "ParameterType")
 
   @JvmStatic
   fun of(language: Language): Set<String> =

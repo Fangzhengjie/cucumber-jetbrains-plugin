@@ -22,7 +22,9 @@ class JvmAdapter private constructor(private val language: Language) : LanguageA
   override fun language(): Language = language
 
   override fun mayContainSteps(text: CharSequence): Boolean =
-      StepWords.containsCall(text.toString(), CALL_WORDS, ".@$") || ANNOTATION.containsMatchIn(text)
+      StepWords.containsCall(text.toString(), CALL_WORDS, ".@$") ||
+          ANNOTATION.containsMatchIn(text) ||
+          PARAMETER_TYPE.containsMatchIn(text)
 
   override fun parse(text: String): List<StepDefinitionInfo> {
     val steps = ArrayList<StepDefinitionInfo>()
@@ -40,6 +42,208 @@ class JvmAdapter private constructor(private val language: Language) : LanguageA
     steps.sortBy { it.offset }
     return steps
   }
+
+  /**
+   * cucumber-jvm's `@ParameterType("regexp")` and `@ParameterType(value = "...", name = "...")`:
+   * the positional (or `value`) argument is the regexp, the type name defaults to the name of the
+   * annotated method. A regexp or name that is not a string literal (a constant reference) cannot
+   * be resolved: the type is skipped. The first registration of a name wins.
+   */
+  override fun parseParameterTypes(text: String): Map<String, String> {
+    val types = LinkedHashMap<String, String>()
+    for (m in PARAMETER_TYPE.findAll(text)) {
+      if (Literals.inComment(text, m.range.first, "//", true, false, language == Language.GROOVY)) {
+        continue
+      }
+      val type = parameterType(text, m.range.last) ?: continue
+      types.putIfAbsent(type.name, type.regex)
+    }
+    return types
+  }
+
+  /** The `@ParameterType(...)` annotation, [open] the offset of its opening parenthesis. */
+  private fun parameterType(text: String, open: Int): ParameterType? {
+    val close = matchingParen(text, open) ?: return null
+    var name: String? = null
+    var regex: String? = null
+    for (argument in splitArguments(text.substring(open + 1, close))) {
+      val trimmed = argument.trim()
+      if (trimmed.isEmpty()) {
+        continue
+      }
+      val separator = topLevelSeparator(trimmed)
+      val key = if (separator < 0) null else trimmed.substring(0, separator).trim()
+      val value = if (separator < 0) trimmed else trimmed.substring(separator + 1).trim()
+      when (key) {
+        // The positional argument is `value`, the regexp.
+        null,
+        "value" -> regex = stringLiteral(value) ?: return null
+        "name" -> name = stringLiteral(value) ?: return null
+        // preferForRegexMatch, useForSnippets, ... do not affect matching.
+        else -> {}
+      }
+    }
+    val pattern = regex ?: return null
+    val typeName = name ?: methodNameAfter(text, close + 1) ?: return null
+    return ParameterType(typeName, pattern)
+  }
+
+  /** The value of a string literal argument, null when it is not a literal (a constant, ...). */
+  private fun stringLiteral(value: String): String? {
+    if (!value.startsWith("\"")) {
+      return null
+    }
+    return when (language) {
+      Language.KOTLIN -> Literals.kotlin(value, 0)
+      Language.GROOVY -> Literals.groovy(value, 0)
+      else -> Literals.java(value, 0)
+    }?.value
+  }
+
+  /** The offset of an argument's `key =` separator, or -1 for a positional argument. */
+  private fun topLevelSeparator(argument: String): Int {
+    var depth = 0
+    var i = 0
+    while (i < argument.length) {
+      val c = argument[i]
+      when {
+        c == '(' || c == '[' || c == '{' -> depth++
+        c == ')' || c == ']' || c == '}' -> depth--
+        c == '=' && depth == 0 -> return i
+        c == '"' || c == '\'' -> i = (skipLiteral(argument, i) ?: return -1) - 1
+        else -> {}
+      }
+      i++
+    }
+    return -1
+  }
+
+  /** The comma-separated arguments of an annotation, split at nesting depth zero. */
+  private fun splitArguments(arguments: String): List<String> {
+    val parts = ArrayList<String>()
+    var depth = 0
+    var start = 0
+    var i = 0
+    while (i < arguments.length) {
+      val c = arguments[i]
+      when {
+        c == '(' || c == '[' || c == '{' -> depth++
+        c == ')' || c == ']' || c == '}' -> depth--
+        c == ',' && depth == 0 -> {
+          parts.add(arguments.substring(start, i))
+          start = i + 1
+        }
+        c == '"' || c == '\'' -> i = (skipLiteral(arguments, i) ?: return parts) - 1
+        else -> {}
+      }
+      i++
+    }
+    parts.add(arguments.substring(start))
+    return parts
+  }
+
+  /** The offset just after the string or char literal at [start], null when unterminated. */
+  private fun skipLiteral(text: String, start: Int): Int? {
+    val literal =
+        when (language) {
+          Language.KOTLIN -> Literals.kotlin(text, start)
+          Language.GROOVY -> Literals.groovy(text, start)
+          else -> Literals.java(text, start)
+        }
+    if (literal != null) {
+      return literal.end
+    }
+    // A char literal ('x'): Literals does not read those.
+    var i = start + 1
+    while (i < text.length) {
+      if (text[i] == '\\') {
+        i += 2
+      } else if (text[i] == text[start]) {
+        return i + 1
+      } else {
+        i++
+      }
+    }
+    return null
+  }
+
+  /** The offset of the parenthesis matching the `(` at [open], null when unterminated. */
+  private fun matchingParen(text: String, open: Int): Int? {
+    var depth = 0
+    var i = open
+    while (i < text.length) {
+      val c = text[i]
+      when {
+        c == '(' -> depth++
+        c == ')' -> {
+          depth--
+          if (depth == 0) {
+            return i
+          }
+        }
+        c == '"' || c == '\'' -> i = (skipLiteral(text, i) ?: return null) - 1
+        else -> {}
+      }
+      i++
+    }
+    return null
+  }
+
+  /**
+   * The name of the method an annotation is attached to (cucumber-jvm names a parameter type after
+   * its method): the first identifier followed by `(` after the annotation, skipping comments,
+   * strings and other annotations. Null within [METHOD_SCAN] characters.
+   */
+  private fun methodNameAfter(text: String, from: Int): String? {
+    val end = minOf(text.length, from + METHOD_SCAN)
+    var i = from
+    while (i < end) {
+      val c = text[i]
+      when {
+        c.isWhitespace() -> i++
+        c == '@' -> i = skipAnnotation(text, i) ?: return null
+        c == '"' || c == '\'' -> i = skipLiteral(text, i) ?: return null
+        text.startsWith("//", i) -> {
+          val newline = text.indexOf('\n', i)
+          i = if (newline < 0) end else newline + 1
+        }
+        text.startsWith("/*", i) -> {
+          val close = text.indexOf("*/", i)
+          i = if (close < 0) end else close + 2
+        }
+        Character.isJavaIdentifierStart(c) -> {
+          val start = i
+          while (i < end && Character.isJavaIdentifierPart(text[i])) {
+            i++
+          }
+          var next = i
+          while (next < end && text[next].isWhitespace()) {
+            next++
+          }
+          if (next < end && text[next] == '(') {
+            return text.substring(start, i)
+          }
+        }
+        else -> i++
+      }
+    }
+    return null
+  }
+
+  /** Just after the annotation at the `@` at [start] (name and argument list), null if broken. */
+  private fun skipAnnotation(text: String, start: Int): Int? {
+    var i = start + 1
+    while (i < text.length && (Character.isJavaIdentifierPart(text[i]) || text[i] == '.')) {
+      i++
+    }
+    if (i < text.length && text[i] == '(') {
+      return matchingParen(text, i)?.let { it + 1 }
+    }
+    return i
+  }
+
+  /** A cucumber-jvm `@ParameterType` registration. */
+  private data class ParameterType(val name: String, val regex: String)
 
   private fun step(text: String, keyword: String, start: Int): StepDefinitionInfo? {
     var position = start
@@ -200,6 +404,12 @@ class JvmAdapter private constructor(private val language: Language) : LanguageA
     private val CALL = Regex("""(?<![\w.@${'$'}])(Given|When|Then|And|But)\s*\(\s*""")
     // CALL's keywords and excluded preceding characters, for the fast StepWords.containsCall.
     private val CALL_WORDS = listOf("Given", "When", "Then", "And", "But")
+
+    // cucumber-jvm's @ParameterType("regexp") / @ParameterType(value = "...", name = "...").
+    private val PARAMETER_TYPE = Regex("""@(?:[\w.]*\.)?ParameterType\s*\(""")
+
+    /** How far [methodNameAfter] looks for the method an annotation is attached to. */
+    private const val METHOD_SCAN = 500
 
     private fun scalaType(type: Snippets.PartType): String =
         when (type) {
