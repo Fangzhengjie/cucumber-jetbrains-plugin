@@ -1,0 +1,32 @@
+name: Screenshots
+
+# Uploads the Marketplace listing screenshots in docs/marketplace to the
+# plugin page. Dispatch after replacing the images; the API appends, so
+# remove stale screenshots in the Marketplace UI if you re-run often.
+on:
+  workflow_dispatch:
+
+jobs:
+  upload:
+    name: Upload screenshots to Marketplace
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Upload screenshots
+        env:
+          MARKETPLACE_TOKEN: ${{ secrets.MARKETPLACE_PERMANENT_TOKEN }}
+        run: |
+          set -eu
+          if [ -z "${MARKETPLACE_TOKEN:-}" ]; then
+            echo "::error::MARKETPLACE_PERMANENT_TOKEN secret is not set" >&2
+            exit 1
+          fi
+          for f in docs/marketplace/*.png; do
+            name=$(basename "$f")
+            echo "Uploading $name"
+            curl -sf --show-error -X POST https://plugins.jetbrains.com/api/plugins/36025/screenshots \
+              -H "Authorization: Bearer ${MARKETPLACE_TOKEN}" \
+              -F "$name=@$f"
+          done
