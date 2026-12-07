@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   selftest:
-    name: SelfTest (IDE-free)
+    name: Core logic tests (IDE-free)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,7 +26,7 @@ jobs:
           path: ~/.cache/cucumber-selftest-deps
           key: selftest-deps-kotlin-2.3.20
 
-      - name: Compile and run the SelfTest suite
+      - name: Compile and run the dependency-free self-test suite
         run: sh scripts/run-selftest.sh
 
   build-plugin:
