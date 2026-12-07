@@ -52,6 +52,10 @@ kotlin {
   compilerOptions {
     jvmTarget = JvmTarget.JVM_21
     freeCompilerArgs.add("-Xjdk-release=21")
+    // Inherit Java interface default methods natively instead of generating
+    // synthetic bridges; the bridges made the plugin verifier count deprecated
+    // and experimental ToolWindowFactory methods we never override as usages.
+    freeCompilerArgs.add("-Xjvm-default=all")
   }
 }
 
