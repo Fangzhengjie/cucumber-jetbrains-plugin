@@ -341,3 +341,8 @@ src/test/kotlin/…/SelfTest.kt   dependency-free tests (./gradlew.bat selfTest)
 src/test/resources/testdata/multi-language/  features + step files in every language (all must resolve)
 src/test/resources/testdata/ambiguous/ one undefined and one ambiguous step (negative IDE check)
 ```
+
+## License
+
+The plugin and its source code are released under the [MIT License](LICENSE).
+Third-party assets and generated data keep their own notices; see **Credits** above.
