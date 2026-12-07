@@ -9,6 +9,8 @@ import java.util.regex.Pattern
  * @property pattern the pattern as written in the source
  * @property regex the Java regex step text is matched against (with `find()`)
  * @property offset start of the pattern literal in the source text (the navigation target)
+ * @property customTypes the project's custom parameter types (name to regex) [regex] was built
+ *   with; empty when none are known. See [withCustomTypes].
  */
 data class StepDefinitionInfo(
     val language: Language,
@@ -18,6 +20,7 @@ data class StepDefinitionInfo(
     val regex: String,
     val parameterNames: List<String>,
     val offset: Int,
+    val customTypes: Map<String, String> = emptyMap(),
 ) {
 
   /** [regex] compiled once (null when invalid); not part of equality. */
@@ -48,6 +51,24 @@ data class StepDefinitionInfo(
   /** [matches] and [acceptsKeyword] together. */
   fun matches(stepText: String, stepKeyword: String?): Boolean =
       acceptsKeyword(stepKeyword) && matches(stepText)
+
+  /**
+   * This definition with [customTypes] as its custom parameter types. A Cucumber Expression is
+   * converted again with them (its `{type}` parameters then use the registered regexes); other
+   * pattern kinds keep their regex. Returns this instance when nothing changes.
+   */
+  fun withCustomTypes(customTypes: Map<String, String>): StepDefinitionInfo {
+    if (customTypes == this.customTypes) {
+      return this
+    }
+    val regex =
+        if (kind == PatternKind.CUCUMBER_EXPRESSION) {
+          Patterns.toRegex(kind, pattern, customTypes)
+        } else {
+          regex
+        }
+    return copy(customTypes = customTypes, regex = regex)
+  }
 
   companion object {
     @JvmStatic

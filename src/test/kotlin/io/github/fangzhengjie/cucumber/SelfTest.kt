@@ -60,6 +60,7 @@ object SelfTest {
     outlineProblems()
     tagParsing()
     stepArguments()
+    customParameterTypes()
     stepdefsRename()
     stepdefsRenameLiterals()
     stepdefsNewStepFiles()
@@ -507,6 +508,89 @@ object SelfTest {
     check(
         escaped != null && Pattern.compile(escaped).matcher("a {int} x").matches(),
         "escaped brace kept: $escaped")
+  }
+
+  private fun customParameterTypes() {
+    val types = mapOf("color" to "red|green|blue", "ordinal" to "\\d+(?:st|nd|rd|th)")
+    val expression = Patterns.cucumberExpression("I have {color} eyes", types)
+    check(Pattern.compile(expression).matcher("I have red eyes").matches(), "custom type matches")
+    check(
+        !Pattern.compile(expression).matcher("I have purple eyes").matches(), "custom type rejects")
+    check(
+        Pattern.compile(Patterns.cucumberExpression("{ordinal} of the month", types))
+            .matcher("3rd of the month")
+            .matches(),
+        "custom type with quantifier")
+    // A custom type may replace a built-in one.
+    val override = Patterns.cucumberExpression("say {word}", mapOf("word" to "[a-z]+"))
+    check(
+        Pattern.compile(override).matcher("say hello").matches(), "custom type overrides built-in")
+    check(
+        !Pattern.compile(override).matcher("say Hello1").matches(), "custom type override rejects")
+    // An unregistered type still matches anything.
+    check(
+        Pattern.compile(Patterns.cucumberExpression("x {unknown} y"))
+            .matcher("x anything y")
+            .matches(),
+        "unknown type matches anything")
+    // toRegex routes custom types to Cucumber Expressions only.
+    equal(
+        expression,
+        Patterns.toRegex(PatternKind.CUCUMBER_EXPRESSION, "I have {color} eyes", types),
+        "toRegex uses custom types")
+    equal(
+        "^I own (.*)\$",
+        Patterns.toRegex(PatternKind.REGEX, "^I own (.*)\$", types),
+        "toRegex keeps custom types out of regex patterns")
+
+    val plain =
+        StepDefinitionInfo.of(
+            Language.JAVA,
+            "given",
+            PatternKind.CUCUMBER_EXPRESSION,
+            "I have {color} eyes",
+            Patterns.cucumberExpression("I have {color} eyes"),
+            0)
+    check(plain.matches("I have purple eyes"), "unregistered type matches anything")
+    val typed = plain.withCustomTypes(types)
+    check(typed.matches("I have red eyes"), "registered type matches")
+    check(!typed.matches("I have purple eyes"), "registered type rejects")
+    check(
+        typed.withCustomTypes(types) === typed, "withCustomTypes keeps the instance when unchanged")
+    val regexDef =
+        StepDefinitionInfo.of(
+            Language.JAVA,
+            "given",
+            PatternKind.REGEX,
+            "^I have (.*) eyes\$",
+            Patterns.fullMatch("^I have (.*) eyes\$"),
+            0)
+    equal(
+        regexDef.regex,
+        regexDef.withCustomTypes(types).regex,
+        "regex definitions ignore custom types")
+    equal(
+        listOf(StepArguments.Argument("color", "{color}", "red")),
+        StepArguments.extract(typed, "I have red eyes"),
+        "extract with custom types")
+    equal(null, StepArguments.mismatch(typed, "I have blue eyes"), "custom type valid value")
+    val mismatch = StepArguments.mismatch(typed, "I have purple eyes")
+    equal("purple", mismatch?.value, "custom mismatch value")
+    equal("{color}", mismatch?.type, "custom mismatch type")
+    equal(
+        "argument 'purple' is not a valid {color} for step definition 'I have {color} eyes'",
+        mismatch?.message,
+        "custom mismatch message")
+    equal(
+        "purple",
+        StepArguments.bestMismatch(listOf(plain, typed), "I have purple eyes")?.value,
+        "best mismatch with custom types")
+    // An invalid custom type regex must not break matching or the mismatch check.
+    val broken = plain.withCustomTypes(mapOf("color" to "("))
+    equal(null, broken.compiled, "invalid custom type regex compiles to null")
+    check(!broken.matches("I have red eyes"), "invalid custom type matches nothing")
+    equal(
+        null, StepArguments.mismatch(broken, "I have red eyes"), "invalid custom type stays quiet")
   }
 
   // feature: stepdefs -------------------------------------------------------

@@ -12,10 +12,14 @@ object Patterns {
   private val PYTHON_BACKREFERENCE: Pattern = Pattern.compile("\\(\\?P=(\\w+)\\)")
 
   @JvmStatic
-  fun toRegex(kind: PatternKind, pattern: String): String =
+  fun toRegex(
+      kind: PatternKind,
+      pattern: String,
+      customTypes: Map<String, String> = emptyMap(),
+  ): String =
       when (kind) {
         PatternKind.EXACT -> "^" + Pattern.quote(pattern) + "\$"
-        PatternKind.CUCUMBER_EXPRESSION -> cucumberExpression(pattern)
+        PatternKind.CUCUMBER_EXPRESSION -> cucumberExpression(pattern, customTypes)
         PatternKind.PARSE_FORMAT -> parseFormat(pattern)
         PatternKind.REGEX -> normalizeRegex(pattern)
       }
@@ -63,24 +67,37 @@ object Patterns {
     return names
   }
 
-  private fun expressionParameter(type: String): String =
-      when (type) {
-        "int",
-        "byte",
-        "short",
-        "long",
-        "biginteger" -> "(-?\\d+)"
-        "float",
-        "double",
-        "bigdecimal" -> "(-?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?)"
-        "word" -> "([^\\s]+)"
-        "string" -> "(\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*')"
-        else -> "(.*)"
-      }
+  /**
+   * The regex of one `{type}` parameter. A custom type (as registered through cucumber's
+   * `@ParameterType` / `defineParameterType`) wins over the built-in types and may even replace
+   * one; its regex is wrapped so the parameter stays exactly one capture group. An unknown type
+   * matches anything.
+   */
+  private fun expressionParameter(type: String, customTypes: Map<String, String>): String =
+      customTypes[type]?.let { "((?:$it))" }
+          ?: when (type) {
+            "int",
+            "byte",
+            "short",
+            "long",
+            "biginteger" -> "(-?\\d+)"
+            "float",
+            "double",
+            "bigdecimal" -> "(-?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?)"
+            "word" -> "([^\\s]+)"
+            "string" -> "(\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*')"
+            else -> "(.*)"
+          }
 
-  /** A Cucumber Expression as an anchored regex. */
+  /**
+   * A Cucumber Expression as an anchored regex. [customTypes] maps a parameter type name to its
+   * regex (see [expressionParameter]).
+   */
   @JvmStatic
-  fun cucumberExpression(expression: String): String {
+  fun cucumberExpression(
+      expression: String,
+      customTypes: Map<String, String> = emptyMap(),
+  ): String {
     val regex = StringBuilder("^")
     val alternatives = ArrayList<String>()
     val piece = StringBuilder()
@@ -92,7 +109,7 @@ object Patterns {
         i += 2
       } else if (c == '{' && expression.indexOf('}', i) > 0) {
         val close = expression.indexOf('}', i)
-        piece.append(expressionParameter(expression.substring(i + 1, close)))
+        piece.append(expressionParameter(expression.substring(i + 1, close), customTypes))
         i = close + 1
       } else if (c == '(' && expression.indexOf(')', i) > 0) {
         val close = expression.indexOf(')', i)
