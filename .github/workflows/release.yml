@@ -45,8 +45,8 @@ jobs:
           fi
           echo "IDE_HOME=$IDE" >> "$GITHUB_ENV"
 
-      - name: Run the SelfTest suite
-        run: sh scripts/run-selftest.sh
+      - name: Run the core logic tests
+        run: sh scripts/run-core-tests.sh
 
       - name: Build plugin zip
         run: ./gradlew --no-daemon buildPlugin -PplatformLocalPath="$IDE_HOME"

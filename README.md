@@ -168,12 +168,12 @@ exists, IntelliJ IDEA `platformVersion` is downloaded.
 ./gradlew.bat selfTest -PcucumberProjects=C:\src\my-service   # also check that project's steps all resolve
 ```
 
-GitHub Actions runs the same checks on every push and pull request: the IDE-free SelfTest and a
-full plugin build against a downloaded IntelliJ IDEA (`.github/workflows/ci.yml`). Locally, the
-SelfTest also runs without Gradle and without an IDE:
+GitHub Actions runs the same checks on every push and pull request: the IDE-free core logic tests
+and a full plugin build against a downloaded IntelliJ IDEA (`.github/workflows/ci.yml`). Locally,
+the core tests also run without Gradle and without an IDE:
 
 ```sh
-sh scripts/run-selftest.sh
+sh scripts/run-core-tests.sh
 ```
 
 `build.ps1` wraps the same build and can install the result:
@@ -299,8 +299,8 @@ Conventions that maintainers and contributors follow in this repository:
 
 - **Pull requests**: small and focused, one squash-merged commit per PR, English title, body and
   comments. Split unrelated changes into separate PRs.
-- **Checks**: a PR must be green on CI — the *SelfTest (IDE-free)* job and the *Build plugin zip*
-  job. Run them locally first: `sh scripts/run-selftest.sh` (fast, no IDE needed) and
+- **Checks**: a PR must be green on CI — the *Core logic tests (IDE-free)* job and the *Build
+  plugin zip* job. Run them locally first: `sh scripts/run-core-tests.sh` (fast, no IDE needed) and
   `./gradlew spotlessCheck buildPlugin`.
 - **Formatting**: Kotlin sources are formatted with spotless (ktfmt, Meta style); run
   `./gradlew spotlessApply` before pushing.
