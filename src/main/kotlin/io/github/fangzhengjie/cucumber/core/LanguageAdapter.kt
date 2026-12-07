@@ -12,6 +12,13 @@ interface LanguageAdapter {
   fun parse(text: String): List<StepDefinitionInfo>
 
   /**
+   * Custom parameter types registered in `text`, from the type name to its regex; empty for
+   * languages or files without any. The project's types are merged across files and used to convert
+   * Cucumber Expressions (see [Patterns.cucumberExpression]).
+   */
+  fun parseParameterTypes(text: String): Map<String, String> = emptyMap()
+
+  /**
    * A step definition for `request`, and where to insert it into a file with `fileText` named
    * `fileName`.
    */
