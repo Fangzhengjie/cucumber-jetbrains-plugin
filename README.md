@@ -155,8 +155,8 @@ adapters support community-maintained frameworks.
 ## Build
 
 Requirements: JDK 21+. The build uses the Gradle wrapper (Gradle 9.7.1), Kotlin 2.4 and the
-IntelliJ Platform Gradle Plugin 2.x. The version is `pluginVersion` in `gradle.properties`
-(currently `0.0.1`). The plugin compiles against an installed IntelliJ IDEA 2026.2
+IntelliJ Platform Gradle Plugin 2.x. The version is `pluginVersion` in `gradle.properties`. The
+plugin compiles against an installed IntelliJ IDEA 2026.2
 (`%LOCALAPPDATA%\Programs\IntelliJ IDEA`), or `-PplatformLocalPath=<IDE home>`. When neither
 exists, IntelliJ IDEA `platformVersion` is downloaded.
 
@@ -166,6 +166,14 @@ exists, IntelliJ IDEA `platformVersion` is downloaded.
 ./gradlew.bat buildPlugin        # plugin zip only
 ./gradlew.bat runIde             # start a sandbox IDE with the plugin
 ./gradlew.bat selfTest -PcucumberProjects=C:\src\my-service   # also check that project's steps all resolve
+```
+
+GitHub Actions runs the same checks on every push and pull request: the IDE-free SelfTest and a
+full plugin build against a downloaded IntelliJ IDEA (`.github/workflows/ci.yml`). Locally, the
+SelfTest also runs without Gradle and without an IDE:
+
+```sh
+sh scripts/run-selftest.sh
 ```
 
 `build.ps1` wraps the same build and can install the result:
@@ -265,6 +273,44 @@ undoes the deletion.
   `=begin`/`=end`, nested `/* /* */ */`) is skipped in smart mode. Disable the pre-filter with
   `-Dcucumber.stepIndex.commentWords=true` (keep comment words) or `-Dcucumber.stepIndex.fullScan=true`.
 - Built and tested against build 262 (2026.2) only (`since-build="262"`).
+
+## Feedback and contributions
+
+Feedback of every kind is welcome: bug reports, feature requests, ideas and questions.
+
+- Open an [issue](https://github.com/Fangzhengjie/cucumber-jetbrains-plugin/issues) for bugs and
+  feature requests, please in English.
+- For a bug, include: the plugin version (*Settings | Plugins | Cucumber*), the IDE name and build
+  (*Help | About*), a minimal `.feature` snippet plus the matching step-definition file, what you
+  expected versus what happened, and `idea.log` (*Help | Show Log in …*) when the IDE misbehaves.
+- For an idea, describe the missing workflow and, if it helps, a sample `.feature` or step
+  definition. A quick look at [Limitations](#limitations) first may save a round trip.
+- Pull requests are welcome for anything above; see
+  [Maintainer guidelines](#maintainer-guidelines) for the conventions a PR must follow.
+
+## Maintainer guidelines
+
+Conventions that maintainers and contributors follow in this repository:
+
+- **Pull requests**: small and focused, one squash-merged commit per PR, English title, body and
+  comments. Split unrelated changes into separate PRs.
+- **Checks**: a PR must be green on CI — the *SelfTest (IDE-free)* job and the *Build plugin zip*
+  job. Run them locally first: `sh scripts/run-selftest.sh` (fast, no IDE needed) and
+  `./gradlew spotlessCheck buildPlugin`.
+- **Formatting**: Kotlin sources are formatted with spotless (ktfmt, Meta style); run
+  `./gradlew spotlessApply` before pushing.
+- **Tests**: every new step-definition language or syntax shape gets coverage in
+  `src/test/resources/testdata/multi-language` (each feature must resolve to exactly one
+  definition); negative cases (undefined, ambiguous steps) go to `testdata/ambiguous`.
+- **Compatibility**: the plugin supports platform build 262+ (`since-build="262"`). Before widening
+  the range, install the built zip in a real IDE of the new line and review Plugin Verifier
+  warnings.
+- **Releases**: bump `pluginVersion` in `gradle.properties` — a published version is never reused —
+  then dispatch the *Release* workflow on the `stable` channel; the zip is uploaded to the
+  JetBrains Marketplace and waits for review. The Marketplace token exists only as the Actions
+  secret `MARKETPLACE_PERMANENT_TOKEN` and is never committed.
+- **Issues**: triage with labels (`bug`, `enhancement`, `question`), and reply with the release
+  version that contains the fix once it ships.
 
 ## Credits
 
