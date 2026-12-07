@@ -204,16 +204,20 @@ exactly one definition.
 
 ## Debug the plugin in IDEA
 
-The quickest way is `./gradlew.bat runIde`; you can also start it in debug mode from IDEA's Gradle
-tool window. To debug the plugin inside your regular IDEA instance instead:
+**Sandbox first.** `./gradlew runIde` (macOS / Linux) or `./gradlew.bat runIde` (Windows) starts a
+throwaway sandbox IDE that loads the plugin from this project, with its own config, system and
+plugin directories — the fastest way to check a change without touching your main IDE.
 
-1. Close the target IDE, then build and install the plugin into it:
+**With breakpoints: remote-debug an installed IDE.**
 
-   ```powershell
-   ./build.ps1 -IdeHome "C:\Path\To\IntelliJ IDEA" -Install
-   ```
-
-2. In the target IDE, open *Help | Edit Custom VM Options…*. Preserve the existing options and add:
+1. Build the zip: `./gradlew buildPlugin`. On Windows an installed IDEA is detected automatically
+   (`%LOCALAPPDATA%\Programs\IntelliJ IDEA`); elsewhere pass the IDE home, e.g.
+   `-PplatformLocalPath="/Applications/IntelliJ IDEA.app/Contents"` (macOS) or the extracted
+   distribution directory (Linux).
+2. Close the target IDE, then install the plugin into it the same way as in **Install** above
+   (*Install Plugin from Disk…* → `build/distributions/cucumber-jetbrains-plugin-<version>.zip`;
+   Windows: `./build.ps1 -IdeHome "C:\Path\To\IntelliJ IDEA" -Install`).
+3. In the target IDE, open *Help | Edit Custom VM Options…*. Preserve the existing options and add:
 
    ```text
    -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:5005
@@ -221,9 +225,10 @@ tool window. To debug the plugin inside your regular IDEA instance instead:
 
    Restart that IDE. Use `suspend=y` instead of `suspend=n` only when you need to stop the IDE
    before plugin initialization; it will wait for the debugger before starting.
-3. Open this project in IDEA, select **Cucumber Remote Debug** in the run-configuration
-   selector, and click **Debug**. It attaches to the IDE at `127.0.0.1:5005`.
-4. Set breakpoints in `CucumberToolWindowFactory` for sidebar interactions, or in
+4. Open this project in IDEA, select **Cucumber Remote Debug** in the run-configuration selector
+   (the shared `.run/Cucumber Remote Debug.run.xml` attaches to `127.0.0.1:5005`), and click
+   **Debug**.
+5. Set breakpoints in `CucumberToolWindowFactory` for sidebar interactions, or in
    `feature/FeatureParserDefinition`, `feature/FeatureStepInspection`, and `StepIndex` for parsing and
    step resolution. Rebuild and reinstall after changing code; close the target IDE before using
    `-Install` again.
