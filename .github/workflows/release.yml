@@ -1,0 +1,69 @@
+name: Release
+
+# Builds the plugin zip from the checked-out revision and uploads it to the
+# JetBrains Marketplace. Bump pluginVersion in gradle.properties before
+# dispatching; re-uploading an existing version is rejected by the API.
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Marketplace channel to upload to
+        type: choice
+        default: stable
+        options:
+          - stable
+          - nightly
+          - edge
+
+jobs:
+  upload:
+    name: Upload to Marketplace
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # The remote Maven platform artifacts no longer match what
+      # intellij-platform-gradle-plugin resolves, so build against the
+      # officially downloaded IDE instead.
+      - name: Download and extract IntelliJ IDEA
+        run: |
+          set -eu
+          VER=$(grep -E '^platformVersion[[:space:]]*=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
+          IDE="$HOME/ide-$VER"
+          if [ ! -f "$IDE/product-info.json" ]; then
+            curl -sSfL -o /tmp/idea.tar.gz "https://download.jetbrains.com/idea/ideaIU-${VER}.tar.gz"
+            mkdir -p "$IDE"
+            tar -xzf /tmp/idea.tar.gz -C "$IDE" --strip-components=1
+          fi
+          echo "IDE_HOME=$IDE" >> "$GITHUB_ENV"
+
+      - name: Run the SelfTest suite
+        run: sh scripts/run-selftest.sh
+
+      - name: Build plugin zip
+        run: ./gradlew --no-daemon buildPlugin -PplatformLocalPath="$IDE_HOME"
+
+      - name: Upload to JetBrains Marketplace
+        env:
+          MARKETPLACE_TOKEN: ${{ secrets.MARKETPLACE_PERMANENT_TOKEN }}
+        run: |
+          set -eu
+          if [ -z "${MARKETPLACE_TOKEN:-}" ]; then
+            echo "::error::MARKETPLACE_PERMANENT_TOKEN secret is not set" >&2
+            exit 1
+          fi
+          zip=$(ls build/distributions/*.zip)
+          echo "Uploading $zip to channel ${{ inputs.channel }}"
+          curl -sf --show-error -X POST https://plugins.jetbrains.com/api/updates/upload \
+            -H "Authorization: Bearer ${MARKETPLACE_TOKEN}" \
+            -F pluginId=36025 \
+            -F "channel=${{ inputs.channel }}" \
+            -F "file=@${zip}"
