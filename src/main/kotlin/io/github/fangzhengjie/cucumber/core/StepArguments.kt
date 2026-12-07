@@ -75,8 +75,15 @@ object StepArguments {
       val type = parameters[group - 1].type
       val single =
           if (info.kind == PatternKind.PARSE_FORMAT) Patterns.parseFormat(type)
-          else Patterns.cucumberExpression(type)
-      if (!Pattern.compile(single).matcher(value).matches()) {
+          else Patterns.cucumberExpression(type, info.customTypes)
+      // An invalid custom type regex cannot validate the value: stay quiet instead of crashing.
+      val compiled =
+          try {
+            Pattern.compile(single)
+          } catch (e: RuntimeException) {
+            return null
+          }
+      if (!compiled.matcher(value).matches()) {
         return Mismatch(value, type, info)
       }
     }
