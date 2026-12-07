@@ -4,13 +4,13 @@
 # The gradle build resolves the whole IDE platform, which is heavy and fragile
 # on CI. The SelfTest only needs the pure-Kotlin core/lang sources plus three
 # IDE-free ide files, so it is compiled here directly with kotlinc from Maven
-# Central artifacts. Run it as: sh scripts/run-selftest.sh
+# Central artifacts. Run it as: sh scripts/run-core-tests.sh
 set -e
 
 KOTLIN_VERSION=2.3.20
 REFLECT_VERSION=2.2.10
-DEPS=${DEPS_DIR:-$HOME/.cache/cucumber-selftest-deps}
-OUT=${OUT_DIR:-build/selftest-classes}
+DEPS=${DEPS_DIR:-$HOME/.cache/cucumber-core-tests-deps}
+OUT=${OUT_DIR:-build/core-tests-classes}
 MAIN=src/main/kotlin/io/github/fangzhengjie/cucumber
 TEST=src/test/kotlin/io/github/fangzhengjie/cucumber
 
