@@ -62,6 +62,7 @@ object SelfTest {
     stepArguments()
     customParameterTypes()
     parameterTypes()
+    jsParameterTypes()
     stepdefsRename()
     stepdefsRenameLiterals()
     stepdefsNewStepFiles()
@@ -685,6 +686,73 @@ object SelfTest {
         "{color}",
         StepArguments.mismatch(typed, "I have purple eyes")?.type,
         "merged registry mismatch")
+  }
+
+  private fun jsParameterTypes() {
+    val js = JavaScriptAdapter
+    equal(
+        mapOf("color" to "red|blue"),
+        js.parseParameterTypes(
+            "defineParameterType({\n  name: 'color',\n  regexp: /red|blue/,\n  transformer: (s) => s,\n});\n"),
+        "defineParameterType name and regexp")
+    equal(
+        mapOf("color" to "(?i)red|blue"),
+        js.parseParameterTypes("defineParameterType({ name: \"color\", regexp: /red|blue/i });"),
+        "defineParameterType i flag")
+    equal(
+        mapOf("num" to "\\d+"),
+        js.parseParameterTypes("defineParameterType({ name: 'num', regexp: /\\d+/ });"),
+        "defineParameterType escapes")
+    // A regex with braces does not end the object literal early.
+    equal(
+        mapOf("digit" to "\\d{2,3}"),
+        js.parseParameterTypes("defineParameterType({ name: 'digit', regexp: /\\d{2,3}/ });"),
+        "defineParameterType braces in regex")
+    // A nested object (as in a transformer) does not register properties.
+    equal(
+        mapOf("color" to "red"),
+        js.parseParameterTypes(
+            "defineParameterType({ name: 'color', regexp: /red/, transformer: (s) => ({ name: s, regexp: /x/ }) });"),
+        "defineParameterType nested object ignored")
+    // A string that looks like a property does not register either.
+    equal(
+        mapOf("color" to "red"),
+        js.parseParameterTypes(
+            "defineParameterType({ name: 'color', regexp: /red/, transformer: (s) => 'name: no, regexp: /x/' });"),
+        "defineParameterType strings skipped")
+    equal(
+        emptyMap<String, String>(),
+        js.parseParameterTypes("// defineParameterType({ name: 'c', regexp: /x/ });"),
+        "commented out")
+    equal(
+        emptyMap<String, String>(),
+        js.parseParameterTypes("defineParameterType({ name: NAME, regexp: /x/ });"),
+        "variable name skipped")
+    equal(
+        emptyMap<String, String>(),
+        js.parseParameterTypes("defineParameterType({ name: 'c', regexp: RE });"),
+        "variable regexp skipped")
+    equal(
+        emptyMap<String, String>(),
+        js.parseParameterTypes("defineParameterType({ regexp: /x/ });"),
+        "no name skipped")
+    equal(
+        mapOf("color" to "red"),
+        js.parseParameterTypes("defineParameterType<string>({ name: 'color', regexp: /red/ });"),
+        "typescript generic call")
+    check(
+        js.mayContainSteps("defineParameterType({ name: 'c', regexp: /x/ });"),
+        "mayContainSteps: defineParameterType")
+    check(
+        StepWords.mayContainSteps(Language.JAVASCRIPT, "defineParameterType({});"),
+        "StepWords: defineParameterType")
+    // The registry converts the expressions like the JVM one does.
+    val merged =
+        js.parseParameterTypes("defineParameterType({ name: 'color', regexp: /red|blue/ });")
+    val definition = js.parse("Given('I have {color} eyes', function () {});").single()
+    val typed = definition.withCustomTypes(merged)
+    check(typed.matches("I have red eyes"), "js merged registry matches")
+    check(!typed.matches("I have purple eyes"), "js merged registry rejects")
   }
 
   // feature: stepdefs -------------------------------------------------------
