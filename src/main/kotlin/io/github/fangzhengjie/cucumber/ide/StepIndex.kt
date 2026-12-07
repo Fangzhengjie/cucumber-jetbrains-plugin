@@ -77,7 +77,12 @@ object StepIndex {
 
   private data class Candidate(val file: VirtualFile, val language: Language)
 
-  private data class ParsedFile(val stamp: Long, val steps: List<StepDefinitionInfo>)
+  /** A file's parsed steps and the custom parameter types it registers. */
+  private data class ParsedFile(
+      val stamp: Long,
+      val steps: List<StepDefinitionInfo>,
+      val parameterTypes: Map<String, String>,
+  )
 
   private val INDEX: Key<CachedValue<Index>> = Key.create("cucumber.jetbrains.plugin.index")
   private val CANDIDATES: Key<CachedValue<List<Candidate>>> =
@@ -86,6 +91,8 @@ object StepIndex {
       Key.create("cucumber.jetbrains.plugin.parsed")
 
   private const val MAX_FILE_SIZE = 2_000_000L
+
+  private val NO_STEPS = ParsedFile(0, emptyList(), emptyMap())
 
   /**
    * Every file of the project: content roots first, then files under the project directory that no
@@ -207,18 +214,30 @@ object StepIndex {
           }
     }
     val psiManager = PsiManager.getInstance(project)
-    val files = ArrayList<FileSteps>()
-    val definitions = ArrayList<Definition>()
     val candidates = candidates(project)
     parsed.keys.retainAll(candidates.mapTo(HashSet()) { it.file })
     val filter = StepWordFilter.create(project, candidates.mapTo(HashSet()) { it.language })
     val counts = IntArray(3)
+    // Custom parameter types are project-wide state: parse every file first and merge their
+    // types, then convert the definitions with the complete registry (the first file that
+    // registers a name wins, as cucumber-jvm rejects duplicates anyway).
+    val perFile = ArrayList<ParsedFile>(candidates.size)
+    val customTypes = LinkedHashMap<String, String>()
     for (candidate in candidates) {
-      val steps = steps(candidate, parsed, filter, counts)
+      val parsedFile = steps(candidate, parsed, filter, counts)
+      perFile.add(parsedFile)
+      for ((name, regex) in parsedFile.parameterTypes) {
+        customTypes.putIfAbsent(name, regex)
+      }
+    }
+    val files = ArrayList<FileSteps>()
+    val definitions = ArrayList<Definition>()
+    for ((candidate, parsedFile) in candidates.zip(perFile)) {
+      val steps = parsedFile.steps
       val psiFile = (if (steps.isEmpty()) null else psiManager.findFile(candidate.file)) ?: continue
       files.add(FileSteps(psiFile, steps))
       for (step in steps) {
-        definitions.add(Definition(psiFile, step))
+        definitions.add(Definition(psiFile, step.withCustomTypes(customTypes)))
       }
     }
     lastScan =
@@ -233,40 +252,43 @@ object StepIndex {
   }
 
   /**
-   * The file's steps, re-parsed only when its content changed. Files `filter` rules out are not
-   * read at all. `counts` tallies cache hits, reads and skipped files.
+   * The file's steps and parameter types, re-parsed only when its content changed. Files `filter`
+   * rules out are not read at all. `counts` tallies cache hits, reads and skipped files.
    */
   private fun steps(
       candidate: Candidate,
       parsed: MutableMap<VirtualFile, ParsedFile>,
       filter: StepWordFilter?,
       counts: IntArray,
-  ): List<StepDefinitionInfo> {
+  ): ParsedFile {
     val file = candidate.file
     if (!file.isValid || file.length > MAX_FILE_SIZE) {
-      return emptyList()
+      return NO_STEPS
     }
     val document = FileDocumentManager.getInstance().getCachedDocument(file)
     val stamp = document?.modificationStamp ?: file.modificationStamp
     val cached = parsed[file]
     if (cached != null && cached.stamp == stamp) {
       counts[0]++
-      return cached.steps
+      return cached
     }
     ProgressManager.checkCanceled()
     if (filter != null && filter.excludes(file)) {
       counts[2]++
-      return emptyList()
+      return NO_STEPS
     }
     counts[1]++
-    val text = text(file, document) ?: return emptyList() // unreadable now: try again next time
+    val text = text(file, document) ?: return NO_STEPS // unreadable now: try again next time
     var steps: List<StepDefinitionInfo> = emptyList()
+    var parameterTypes: Map<String, String> = emptyMap()
     val adapter = candidate.language.adapter()
     if (adapter.mayContainSteps(text)) {
       steps = adapter.parse(text).toList()
+      parameterTypes = adapter.parseParameterTypes(text)
     }
-    parsed[file] = ParsedFile(stamp, steps)
-    return steps
+    val parsedFile = ParsedFile(stamp, steps, parameterTypes)
+    parsed[file] = parsedFile
+    return parsedFile
   }
 
   /** The file's current text (unsaved edits included), with `\n` line separators. */
