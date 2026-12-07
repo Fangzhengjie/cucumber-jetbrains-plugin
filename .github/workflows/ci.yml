@@ -23,11 +23,11 @@ jobs:
 
       - uses: actions/cache@v4
         with:
-          path: ~/.cache/cucumber-selftest-deps
-          key: selftest-deps-kotlin-2.3.20
+          path: ~/.cache/cucumber-core-tests-deps
+          key: core-tests-deps-kotlin-2.3.20
 
       - name: Compile and run the dependency-free self-test suite
-        run: sh scripts/run-selftest.sh
+        run: sh scripts/run-core-tests.sh
 
   build-plugin:
     name: Build plugin zip
