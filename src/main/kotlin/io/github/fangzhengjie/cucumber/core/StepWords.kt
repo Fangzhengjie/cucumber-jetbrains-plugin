@@ -20,7 +20,10 @@ object StepWords {
         Language.RUST -> setOf("given", "when", "then")
         Language.GO -> setOf("Step", "Given", "When", "Then")
         Language.PYTHON -> setOf("given", "when", "then", "step", "Given", "When", "Then", "Step")
-        Language.JAVASCRIPT -> setOf("Given", "When", "Then", "defineStep", "Step")
+        // "defineParameterType": a file that only registers cucumber-js parameter types must
+        // still be read (JavaScriptAdapter.parseParameterTypes).
+        Language.JAVASCRIPT ->
+            setOf("Given", "When", "Then", "defineStep", "Step", "defineParameterType")
         Language.JAVA,
         Language.KOTLIN,
         Language.GROOVY,
