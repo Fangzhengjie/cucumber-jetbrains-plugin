@@ -61,6 +61,7 @@ object SelfTest {
     tagParsing()
     stepArguments()
     customParameterTypes()
+    parameterTypes()
     stepdefsRename()
     stepdefsRenameLiterals()
     stepdefsNewStepFiles()
@@ -591,6 +592,99 @@ object SelfTest {
     check(!broken.matches("I have red eyes"), "invalid custom type matches nothing")
     equal(
         null, StepArguments.mismatch(broken, "I have red eyes"), "invalid custom type stays quiet")
+  }
+
+  private fun parameterTypes() {
+    val java = JvmAdapter.JAVA
+    equal(
+        mapOf("color" to "red|green|blue"),
+        java.parseParameterTypes(
+            "public class Types {\n" +
+                "  @ParameterType(\"red|green|blue\")\n" +
+                "  public String color() { return \"red\"; }\n" +
+                "}\n"),
+        "parameter type named after its method")
+    equal(
+        mapOf("color" to "red"),
+        java.parseParameterTypes(
+            "@ParameterType(value = \"red\", name = \"color\")\npublic String x() { return null; }"),
+        "parameter type with explicit name")
+    equal(
+        mapOf("color" to "red"),
+        java.parseParameterTypes(
+            "@ParameterType(name = \"color\", value = \"red\")\nint x() { return 0; }"),
+        "parameter type name before value")
+    // Modifiers, generics and other annotations between the annotation and the method name.
+    equal(
+        mapOf("colors" to "x"),
+        java.parseParameterTypes(
+            "@ParameterType(\"x\")\n@Named(\"n\")\npublic final List<String> colors() { return null; }"),
+        "parameter type after other annotations")
+    // A comment between the annotation and the method does not hide the method name.
+    equal(
+        mapOf("color" to "x"),
+        java.parseParameterTypes(
+            "@ParameterType(\"x\")\n// a comment with foo( inside\npublic String color() { return null; }"),
+        "parameter type across a comment")
+    // Java escapes decode.
+    equal(
+        mapOf("num" to "\\d+"),
+        java.parseParameterTypes("@ParameterType(\"\\\\d+\")\nint num() { return 0; }"),
+        "parameter type escapes")
+    equal(
+        emptyMap<String, String>(),
+        java.parseParameterTypes("// @ParameterType(\"x\")\nvoid a() {}"),
+        "commented out")
+    equal(
+        emptyMap<String, String>(),
+        java.parseParameterTypes("/* @ParameterType(\"x\") */\nvoid a() {}"),
+        "block commented")
+    equal(
+        emptyMap<String, String>(),
+        java.parseParameterTypes("@ParameterType(REGEX)\nString color() { return null; }"),
+        "constant regex skipped")
+    equal(
+        emptyMap<String, String>(),
+        java.parseParameterTypes("@ParameterType()\nString color() { return null; }"),
+        "empty annotation")
+    equal(
+        emptyMap<String, String>(),
+        java.parseParameterTypes("@ParameterType(\"x\")\nclass A {}"),
+        "no method after")
+    equal(
+        mapOf("color" to "red|blue"),
+        JvmAdapter.KOTLIN.parseParameterTypes(
+            "@ParameterType(\"red|blue\")\nfun color(): String = \"red\""),
+        "kotlin parameter type")
+    // The first registration of a name wins.
+    equal(
+        mapOf("color" to "first", "color2" to "second"),
+        java.parseParameterTypes(
+            "@ParameterType(\"first\")\nString color() { return null; }\n" +
+                "@ParameterType(\"second\")\nString color2() { return null; }\n" +
+                "@ParameterType(name = \"color\", value = \"third\")\nString x() { return null; }"),
+        "first registration wins")
+    // A file that only registers types passes the cheap pre-check and the word filter's words.
+    check(
+        java.mayContainSteps("@ParameterType(\"x\")\nfun color() = \"x\""),
+        "mayContainSteps: parameter type")
+    check(
+        StepWords.mayContainSteps(Language.JAVA, "@ParameterType(\"x\")\n"),
+        "StepWords: parameter type")
+    // The registry is project-wide state: a type registered in one file converts the
+    // definitions of another.
+    val merged =
+        java.parseParameterTypes(
+            "@ParameterType(\"red|green|blue\")\npublic String color() { return null; }")
+    val definition = java.parse("@Given(\"I have {color} eyes\")\npublic void step() {}").single()
+    check(definition.matches("I have purple eyes"), "unregistered type matches anything")
+    val typed = definition.withCustomTypes(merged)
+    check(typed.matches("I have red eyes"), "merged registry matches")
+    check(!typed.matches("I have purple eyes"), "merged registry rejects")
+    equal(
+        "{color}",
+        StepArguments.mismatch(typed, "I have purple eyes")?.type,
+        "merged registry mismatch")
   }
 
   // feature: stepdefs -------------------------------------------------------
