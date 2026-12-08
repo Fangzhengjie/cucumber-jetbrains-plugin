@@ -714,6 +714,17 @@ object SelfTest {
         js.parseParameterTypes(
             "defineParameterType({ name: 'color', regexp: /red/, transformer: (s) => ({ name: s, regexp: /x/ }) });"),
         "defineParameterType nested object ignored")
+    // A typed transformer parameter is inside parentheses, not a top-level property (#9).
+    equal(
+        mapOf("I" to "I|we|they"),
+        js.parseParameterTypes(
+            "defineParameterType({\n  name: 'I',\n  regexp: /I|we|they/,\n  transformer(name: string): Subject { return name; },\n});\n"),
+        "defineParameterType typed transformer parameter")
+    equal(
+        mapOf("color" to "red|blue"),
+        js.parseParameterTypes(
+            "defineParameterType({ name: 'color', regexp: /red|blue/, transformer: (s: string, u: number) => s });"),
+        "defineParameterType typed arrow parameters")
     // A string that looks like a property does not register either.
     equal(
         mapOf("color" to "red"),
