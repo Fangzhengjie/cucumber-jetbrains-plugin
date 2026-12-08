@@ -52,8 +52,8 @@ object UnusedHooks {
     val infos = ArrayList<UsageInfo>()
     for (hook in hooks) {
       ProgressManager.checkCanceled()
-      val file = hook.file.viewProvider.virtualFile
-      if (!file.isValid) {
+      val file = hook.file
+      if (!file.virtualFile.isValid) {
         continue
       }
       val text = file.viewProvider.contents.toString()
