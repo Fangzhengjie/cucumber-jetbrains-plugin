@@ -71,7 +71,8 @@ class CreateStepDefinitionFix : LocalQuickFix {
             step.effectiveKeyword(),
             FeatureOutlines.matchText(step),
             step.hasAttachment(FeatureTokenTypes.DOC_STRING),
-            step.hasAttachment(FeatureTokenTypes.TABLE))
+            step.hasAttachment(FeatureTokenTypes.TABLE),
+            index.customTypeSpecs)
     val snippet = language.adapter().snippet(request, document.text, virtualFile.name)
     return Plan(file, virtualFile, document, snippet)
   }
