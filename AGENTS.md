@@ -72,6 +72,14 @@ CI has two checks, both required: **Core logic tests (IDE-free)** runs
   changes — review that layer extra carefully before pushing.
 - `scripts/run-core-tests.sh` compiles a fixed file list. New IDE-free source must
   live in `core/` or `lang/`, or be added to that list, or CI will not see it.
+- Step definition detection is text/regex based (no language PSI, no other plugin).
+  Constants concatenated at runtime, macros or multi-line annotations in step files
+  can be missed or misread; that is the accepted trade-off for staying standalone.
+- `pluginSinceBuild = 262` matches the platform we compile against (2026.2).
+  Lowering it means auditing every platform API the plugin touches first.
+- Tool-window scan results live in the platform's `CachedValuesManager` with explicit
+  dependencies, so invalidation and disposal are the platform's job; do not replace
+  them with a hand-rolled cache.
 - Adapters gate parsing with `mayContainSteps`; when adding a new kind of
   declaration (steps already there, hooks added recently), update the gate too or
   files containing only those declarations are never parsed.
