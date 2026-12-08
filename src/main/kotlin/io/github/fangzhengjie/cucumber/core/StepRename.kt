@@ -391,7 +391,7 @@ object StepRename {
     }
     return when (language) {
       Language.JAVA,
-      Language.CPP -> Literals.java(text, offset)
+      Language.CPP -> Literals.cpp(text, offset)
       Language.KOTLIN,
       Language.SCALA -> Literals.kotlin(text, offset)
       Language.GROOVY -> Literals.groovy(text, offset)

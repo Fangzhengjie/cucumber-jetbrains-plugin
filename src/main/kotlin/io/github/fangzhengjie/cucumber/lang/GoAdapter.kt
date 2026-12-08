@@ -94,8 +94,18 @@ object GoAdapter : LanguageAdapter {
     var i = open
     while (i < text.length) {
       val c = text[i]
-      if (c == '"' || c == '`' || c == '\'') {
-        val literal = if (c == '\'') null else Literals.go(text, i)
+      if (c == '\'') {
+        // Rune literal: honor the \' escape so '\'' does not end it at the first quote.
+        var j = i + 1
+        while (j < text.length && text[j] != '\'') {
+          j += if (text[j] == '\\') 2 else 1
+        }
+        if (j >= text.length) {
+          return -1
+        }
+        i = j
+      } else if (c == '"' || c == '`') {
+        val literal = Literals.go(text, i)
         val end = literal?.end ?: (text.indexOf(c, i + 1) + 1)
         if (end <= 0) {
           return -1

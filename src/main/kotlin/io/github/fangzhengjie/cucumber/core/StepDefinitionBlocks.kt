@@ -568,6 +568,16 @@ object StepDefinitionBlocks {
         }
         return -1
       }
+      // C++ raw string R"delim(...)delim"; a word char before R is the u8/u/U/L prefix.
+      if (language == Language.CPP && c == 'R' && next == '"') {
+        val open = text.indexOf('(', i + 2)
+        if (open < 0) {
+          return -1
+        }
+        val terminator = ")" + text.substring(i + 2, open) + "\""
+        val end = text.indexOf(terminator, open + 1)
+        return if (end < 0) text.length else end + terminator.length
+      }
       return when (c) {
         '"' -> quoted(i, '"')
         '`' ->
