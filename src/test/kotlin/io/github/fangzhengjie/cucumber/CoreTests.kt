@@ -40,9 +40,9 @@ import kotlin.system.exitProcess
 /**
  * Dependency-free tests (no JUnit, no IDE), run by build.ps1.
  *
- * Usage: `SelfTest <fixture dir> [--project <dir>]...`
+ * Usage: `CoreTests <fixture dir> [--project <dir>]...`
  */
-object SelfTest {
+object CoreTests {
 
   private var failures = 0
   private var checks = 0

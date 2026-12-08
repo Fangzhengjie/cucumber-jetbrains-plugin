@@ -39,7 +39,7 @@ dependencies {
     bundledPlugin("intellij.testRunner.plugin")
     bundledPlugin("com.intellij.java")
   }
-  // The IDE provides the Kotlin stdlib to the plugin; SelfTest runs outside the IDE.
+  // The IDE provides the Kotlin stdlib to the plugin; CoreTests runs outside the IDE.
   testImplementation(kotlin("stdlib"))
 }
 
@@ -81,14 +81,14 @@ intellijPlatform {
   }
 }
 
-// SelfTest: unit cases, snippet round-trips and the multi-language fixture project.
-// Check more projects with: ./gradlew selfTest -PcucumberProjects=C:\src\a,C:\src\b
-val selfTest =
-    tasks.register<JavaExec>("selfTest") {
+// CoreTests: unit cases, snippet round-trips and the multi-language fixture project.
+// Check more projects with: ./gradlew coreTests -PcucumberProjects=C:\src\a,C:\src\b
+val coreTests =
+    tasks.register<JavaExec>("coreTests") {
       group = "verification"
-      description = "Runs the IDE-free SelfTest."
+      description = "Runs the IDE-free CoreTests."
       classpath = sourceSets.test.get().runtimeClasspath
-      mainClass = "io.github.fangzhengjie.cucumber.SelfTest"
+      mainClass = "io.github.fangzhengjie.cucumber.CoreTests"
       args(
           layout.projectDirectory
               .dir("src/test/resources/testdata/multi-language")
@@ -131,7 +131,7 @@ spotless {
 }
 
 tasks {
-  // There are no JUnit tests; SelfTest is a plain main class.
+  // There are no JUnit tests; CoreTests is a plain main class.
   test { enabled = false }
-  check { dependsOn(selfTest, windowsArgsTest) }
+  check { dependsOn(coreTests, windowsArgsTest) }
 }
