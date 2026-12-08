@@ -47,6 +47,7 @@ object SelfTest {
   fun main(args: Array<String>) {
     literals()
     patterns()
+    coreParserEdges()
     comments()
     snippetsRoundTrip()
     stepTextTemplates(args)
@@ -96,6 +97,56 @@ object SelfTest {
   }
 
   // --- feature: i18n --------------------------------------------------------
+
+  /** Edges of the Gherkin/pattern parsers probed once by hand; kept so they cannot regress. */
+  private fun coreParserEdges() {
+    equal(
+        "(?<w>\\w+) then \\k<w>",
+        Patterns.normalizeRegex("(?P<w>\\w+) then (?P=w)"),
+        "normalizeRegex: python named group and backreference")
+    equal(
+        4,
+        GherkinSyntax.docStringEnd(listOf("\"\"\"", "x", "```", "y"), 0),
+        "doc string: the closing delimiter must match the opening one")
+    equal(
+        3,
+        GherkinSyntax.docStringEnd(listOf("\"\"\"", "x", "\"\"\"", "y"), 0),
+        "doc string closes at its delimiter")
+    equal(
+        1,
+        GherkinSyntax.tableEnd(listOf("| a |", "# c", "x"), 0),
+        "a comment after the last row does not extend the table")
+    equal(
+        "de",
+        GherkinSyntax.dialect(listOf("\uFEFF# language: de", "Funktionalität: x")).code,
+        "a BOM before the language header")
+    check(GherkinDialects.ENGLISH.matchStep("Given: x") == null, "a colon ends a step keyword")
+    equal(
+        "SCENARIO_OUTLINE",
+        GherkinDialects.ENGLISH.matchSection("Scenario Outline:x")?.type?.name,
+        "a section keyword needs no space before the colon")
+    equal(
+        "^\\Qa\\E\\Q \\E\\Q{\\E\\Qi\\E\\Qn\\E\\Qt\\E\\Q \\E\\Qb\\E$",
+        Patterns.cucumberExpression("a {int b"),
+        "an unclosed parameter brace stays literal text")
+    equal(
+        "^\\Qx \\E(-?\\d+)\\Q z\\E$",
+        Patterns.parseFormat("x {y:d} z"),
+        "parse format field with a type")
+    val precedence = TagExpressions.parse("@a or @b and not (@c)")
+    check(precedence.evaluate(setOf("@a")), "or binds loosest")
+    check(precedence.evaluate(setOf("@b")), "and binds tighter than or")
+    check(!precedence.evaluate(setOf("@c")), "not applies inside the group")
+    check(!precedence.evaluate(emptySet()), "no tags matches nothing")
+    equal(
+        "^(?:a\\$)$",
+        Patterns.fullMatch("a\\$"),
+        "an escaped dollar is literal text and still anchored")
+    equal(
+        listOf("a", "b\\|c"),
+        GherkinSyntax.cells("| a | b\\|c |"),
+        "an escaped pipe keeps one cell")
+  }
 
   private fun gherkinDialects() {
     equal("en", GherkinDialects.dialectFor("Feature: x\n  Scenario: y\n").code, "default dialect")
