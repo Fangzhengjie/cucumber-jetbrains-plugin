@@ -106,6 +106,51 @@ object GherkinSyntax {
     return end
   }
 
+  /** A data table row whose cell count differs from the table header. */
+  data class TableProblem(val start: Int, val end: Int, val message: String)
+
+  /**
+   * Problems for every data table (step tables and Examples tables) whose rows do not have the
+   * same cell count as the table's first row. Offsets are character offsets into [text].
+   */
+  @JvmStatic
+  fun tableRowProblems(text: String): List<TableProblem> {
+    val lines = text.split('\n').map { it.removeSuffix("\r") }
+    val starts = ArrayList<Int>()
+    var offset = 0
+    for (line in lines) {
+      starts.add(offset)
+      offset += line.length + 1
+    }
+    val problems = ArrayList<TableProblem>()
+    var i = 0
+    while (i < lines.size) {
+      if (!isTableRow(lines[i].trim())) {
+        i++
+        continue
+      }
+      var header = -1
+      val end = tableEnd(lines, i)
+      while (i < end) {
+        val trimmed = lines[i].trim()
+        if (isTableRow(trimmed)) {
+          val count = cells(trimmed)?.size ?: 0
+          if (header < 0) {
+            header = count
+          } else if (count != header) {
+            problems.add(
+                TableProblem(
+                    starts[i],
+                    starts[i] + lines[i].length,
+                    "table row has $count cell(s) but the header has $header"))
+          }
+        }
+        i++
+      }
+    }
+    return problems
+  }
+
   /**
    * Index after a doc string that opens at [start] (the closing delimiter must match the opening
    * one).

@@ -88,6 +88,14 @@
         enabledByDefault="true"
         level="WARNING"
         implementationClass="io.github.fangzhengjie.cucumber.feature.OutlineInspection" />
+    <localInspection
+        language="Cucumber Feature"
+        shortName="CucumberTableColumns"
+        displayName="Cucumber data table columns"
+        groupName="Cucumber"
+        enabledByDefault="true"
+        level="ERROR"
+        implementationClass="io.github.fangzhengjie.cucumber.feature.FeatureTableInspection" />
     <gotoDeclarationHandler
         order="first"
         implementation="io.github.fangzhengjie.cucumber.feature.OutlineGotoDeclarationHandler" />
