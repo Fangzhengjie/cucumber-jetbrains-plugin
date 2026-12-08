@@ -1,5 +1,6 @@
 package io.github.fangzhengjie.cucumber.lang
 
+import io.github.fangzhengjie.cucumber.core.HookInfo
 import io.github.fangzhengjie.cucumber.core.Language
 import io.github.fangzhengjie.cucumber.core.LanguageAdapter
 import io.github.fangzhengjie.cucumber.core.Literals
@@ -13,10 +14,40 @@ import java.util.Locale
 object RubyAdapter : LanguageAdapter {
 
   private val CALL = Regex("""(?<![\w.:@${'$'}])(Given|When|Then|And|But|Step)\b\s*\(?\s*""")
+  private val HOOK = Regex("""(?<![\w.:])(Before|After)\b\s*\(?""")
 
   override fun language(): Language = Language.RUBY
 
-  override fun mayContainSteps(text: CharSequence): Boolean = CALL.containsMatchIn(text)
+  override fun mayContainSteps(text: CharSequence): Boolean =
+      CALL.containsMatchIn(text) || HOOK.containsMatchIn(text)
+
+  /** cucumber-ruby's `Before('@tag') do` / `After('@tag') do` blocks. */
+  override fun parseHooks(text: String): List<HookInfo> {
+    val hooks = ArrayList<HookInfo>()
+    for (m in HOOK.findAll(text)) {
+      if (Literals.inComment(text, m.range.first, "#", false, false, false)) {
+        continue
+      }
+      val keyword = m.groupValues[1]
+      var i = m.range.last + 1
+      while (i < text.length && text[i].isWhitespace()) {
+        i++
+      }
+      val literal =
+          if (i < text.length && (text[i] == '"' || text[i] == '\'')) {
+            Literals.ruby(text, i)
+          } else {
+            null
+          }
+      hooks.add(
+          if (literal != null) {
+            HookInfo(keyword, literal.value, literal.start, literal.end)
+          } else {
+            HookInfo(keyword, "", m.range.last)
+          })
+    }
+    return hooks
+  }
 
   override fun parse(text: String): List<StepDefinitionInfo> {
     val steps = ArrayList<StepDefinitionInfo>()

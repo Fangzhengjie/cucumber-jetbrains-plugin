@@ -291,6 +291,9 @@ class CucumberToolWindowFactory : ToolWindowFactory, DumbAware {
       ActionManager.getInstance().getAction("Cucumber.FindUnusedStepDefinitions")?.let {
         more.add(it)
       }
+      ActionManager.getInstance().getAction("Cucumber.FindUnusedHooks")?.let {
+        more.add(it)
+      }
       more.addSeparator()
       more.add(settings)
 

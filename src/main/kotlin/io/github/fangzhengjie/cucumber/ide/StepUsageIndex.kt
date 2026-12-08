@@ -11,6 +11,7 @@ import com.intellij.psi.util.CachedValue
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
 import com.intellij.psi.util.PsiTreeUtil
+import io.github.fangzhengjie.cucumber.core.FeatureOutline
 import io.github.fangzhengjie.cucumber.core.Language
 import io.github.fangzhengjie.cucumber.core.StepRename
 import io.github.fangzhengjie.cucumber.feature.FeatureOutlines
@@ -49,6 +50,8 @@ object StepUsageIndex {
       val steps: List<Usage>,
       private val byDefinition: Map<StepIndex.Definition, List<Usage>>,
       private val byFile: Map<VirtualFile, List<StepIndex.Definition>>,
+      /** The tag sets of every scenario in the project, for hook evaluation. */
+      val scenarioTags: List<Set<String>> = emptyList(),
   ) {
 
     fun of(definition: StepIndex.Definition): List<Usage> = byDefinition[definition] ?: emptyList()
@@ -56,6 +59,12 @@ object StepUsageIndex {
     /** The step definitions in `file`, in source order. */
     fun definitionsIn(file: VirtualFile?): List<StepIndex.Definition> =
         if (file == null) emptyList() else byFile[file] ?: emptyList()
+
+    /** Hooks whose tag expression selects no scenario in the project. */
+    fun unusedHooks(): List<StepIndex.Hook> =
+        index.hooks.filter { hook ->
+          hook.info.tags.isNotBlank() && scenarioTags.none { hook.info.appliesTo(it) }
+        }
   }
 
   /** Step texts matched against one list of patterns (indices into it). */
@@ -80,6 +89,8 @@ object StepUsageIndex {
       Key.create("cucumber.jetbrains.plugin.featureFiles")
   private val FILE_STEPS: Key<CachedValue<List<Usage>>> =
       Key.create("cucumber.jetbrains.plugin.fileSteps")
+  private val FILE_TAGS: Key<CachedValue<List<Set<String>>>> =
+      Key.create("cucumber.jetbrains.plugin.fileTags")
   private val MATCHES: Key<Matches> = Key.create("cucumber.jetbrains.plugin.matches")
 
   fun get(project: Project): Usages =
@@ -146,6 +157,22 @@ object StepUsageIndex {
               },
               false)
 
+  /** The tag sets of one feature file's scenarios, cached until it changes. */
+  fun fileTags(file: PsiFile): List<Set<String>> =
+      CachedValuesManager.getManager(file.project)
+          .getCachedValue(
+              file,
+              FILE_TAGS,
+              CachedValueProvider {
+                val text = file.viewProvider.contents.toString()
+                val tags =
+                    FeatureOutline.parse(text).scenarios.mapTo(ArrayList<Set<String>>()) {
+                      it.allTags()
+                    }
+                CachedValueProvider.Result.create<List<Set<String>>>(tags, file)
+              },
+              false)
+
   private fun compute(project: Project): Usages {
     val index = StepIndex.get(project)
     val definitions = index.definitions
@@ -157,12 +184,14 @@ object StepUsageIndex {
     }
     val psiManager = PsiManager.getInstance(project)
     val steps = ArrayList<Usage>()
+    val allTags = ArrayList<Set<String>>()
     for (file in featureFiles(project)) {
       if (!file.isValid) {
         continue
       }
       val psiFile = psiManager.findFile(file) ?: continue
       steps.addAll(fileSteps(psiFile))
+      allTags.addAll(fileTags(psiFile))
     }
     val byDefinition = HashMap<StepIndex.Definition, MutableList<Usage>>()
     synchronized(matches) {
@@ -181,7 +210,7 @@ object StepUsageIndex {
       val file = definition.file.viewProvider.virtualFile
       byFile.getOrPut(file) { ArrayList() }.add(definition)
     }
-    return Usages(index, steps, byDefinition, byFile)
+    return Usages(index, steps, byDefinition, byFile, allTags)
   }
 
   /**

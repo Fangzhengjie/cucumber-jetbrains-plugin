@@ -1,5 +1,6 @@
 package io.github.fangzhengjie.cucumber.lang
 
+import io.github.fangzhengjie.cucumber.core.HookInfo
 import io.github.fangzhengjie.cucumber.core.Language
 import io.github.fangzhengjie.cucumber.core.LanguageAdapter
 import io.github.fangzhengjie.cucumber.core.Literals
@@ -28,7 +29,8 @@ object JavaScriptAdapter : LanguageAdapter {
   override fun language(): Language = Language.JAVASCRIPT
 
   override fun mayContainSteps(text: CharSequence): Boolean =
-      CALL.containsMatchIn(text) || PARAMETER_TYPE.containsMatchIn(text)
+      CALL.containsMatchIn(text) || PARAMETER_TYPE.containsMatchIn(text) ||
+      HOOK.containsMatchIn(text)
 
   /**
    * cucumber-js's `defineParameterType({ name: 'color', regexp: /red|blue/ })`: the `name` and
@@ -133,6 +135,124 @@ object JavaScriptAdapter : LanguageAdapter {
     val pattern = regex ?: return null
     val typeName = name ?: return null
     return ParameterTypeSpec(typeName, pattern, useForSnippets, preferForRegexMatch)
+  }
+
+  private val HOOK = Regex("""\b(BeforeAll|AfterAll|AfterSteps|Before|After)\s*\(""")
+
+  /**
+   * cucumber-js hooks: `Before(fn)`, `Before({ tags: '@smoke' }, fn)`, `After({ tags: ['@a',
+   * '@b'] }, fn)`, ...; the tag expression selects the scenarios the hook runs for.
+   */
+  override fun parseHooks(text: String): List<HookInfo> {
+    val hooks = ArrayList<HookInfo>()
+    for (m in HOOK.findAll(text)) {
+      if (Literals.inComment(text, m.range.first, "//", true, false, true)) {
+        continue
+      }
+      val keyword = m.groupValues[1]
+      val open = m.range.last
+      var i = open + 1
+      while (i < text.length && text[i].isWhitespace()) {
+        i++
+      }
+      when {
+        i < text.length && isQuote(text[i]) ->
+            Literals.javaScript(text, i)?.let {
+              hooks.add(HookInfo(keyword, it.value, it.start, it.end))
+            }
+        i < text.length && text[i] == '{' ->
+            tagsProperty(text, i)?.let {
+              hooks.add(HookInfo(keyword, it.first, it.second.first, it.second.last))
+            }
+        else -> hooks.add(HookInfo(keyword, "", open))
+      }
+    }
+    return hooks
+  }
+
+  private fun isQuote(c: Char): Boolean = c == '"' || c == '\'' || c == '`'
+
+  /**
+   * The `tags:` property of the object literal at [brace]: its text and the offset of its first
+   * value, null when the object has no string tag list.
+   */
+  private fun tagsProperty(text: String, brace: Int): Pair<String, IntRange>? {
+    val close = matchingBrace(text, brace) ?: return null
+    var i = brace + 1
+    var depth = 1
+    while (i < close) {
+      val c = text[i]
+      if (isQuote(c)) {
+        val literal = Literals.javaScript(text, i) ?: return null
+        i = literal.end
+        continue
+      }
+      if (c == '{') {
+        depth++
+        i++
+        continue
+      }
+      if (c == '}') {
+        depth--
+        i++
+        continue
+      }
+      if (depth == 1 && Character.isJavaIdentifierStart(c)) {
+        val start = i
+        while (i < close && Character.isJavaIdentifierPart(text[i])) {
+          i++
+        }
+        if (text.substring(start, i) == "tags") {
+          val tags = tagValue(text, i, close)
+          if (tags != null) {
+            return tags
+          }
+        }
+        continue
+      }
+      i++
+    }
+    return null
+  }
+
+  /** The string or string-list value after [from], or null when there is none. */
+  private fun tagValue(text: String, from: Int, close: Int): Pair<String, IntRange>? {
+    var i = from
+    // The caller stops at the `tags` identifier, so the colon comes first.
+    while (i < close && (text[i].isWhitespace() || text[i] == ':')) {
+      i++
+    }
+    if (i >= close) {
+      return null
+    }
+    if (isQuote(text[i])) {
+      val literal = Literals.javaScript(text, i) ?: return null
+      return literal.value to (literal.start..literal.end)
+    }
+    if (text[i] != '[') {
+      return null
+    }
+    val values = ArrayList<String>()
+    var start = -1
+    var end = -1
+    i++
+    while (i < close && text[i] != ']') {
+      if (isQuote(text[i])) {
+        val literal = Literals.javaScript(text, i) ?: return null
+        if (start < 0) {
+          start = literal.start
+        }
+        end = literal.end
+        values.add(literal.value)
+        i = literal.end
+        continue
+      }
+      i++
+    }
+    if (values.isEmpty() || start < 0 || end < 0) {
+      return null
+    }
+    return values.joinToString(" ") to (start..end)
   }
 
   /** The `true`/`false` literal at [start], null when it is not one. */
