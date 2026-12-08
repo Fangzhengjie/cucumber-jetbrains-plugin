@@ -28,6 +28,10 @@ standard library is provided by the IDE at run time.
   on a column header: the `<param>` usages); caret highlighting marks all occurrences. The
   *Cucumber Scenario Outline parameters* inspection reports `<param>`s without an Examples column,
   unused columns, outlines without Examples and `<param>` in plain scenarios.
+- **Data tables**: step tables and Examples tables are highlighted and folded, Reformat Code
+  aligns their columns, and the *Cucumber data table columns* inspection flags rows whose cell
+  count differs from the header. Snippets created for a step with a table carry the language's
+  table parameter (`DataTable`, `*godog.Table`, ...).
 - **Tags**: typing `@` completes tags used in the project; Ctrl+click on a tag lists its other
   occurrences.
 - **Step completion** (Ctrl+Space after a step keyword, any dialect): the project's step
