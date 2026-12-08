@@ -1,7 +1,7 @@
 package io.github.fangzhengjie.cucumber
 
-import io.github.fangzhengjie.cucumber.SelfTest.check
-import io.github.fangzhengjie.cucumber.SelfTest.equal
+import io.github.fangzhengjie.cucumber.CoreTests.check
+import io.github.fangzhengjie.cucumber.CoreTests.equal
 import io.github.fangzhengjie.cucumber.core.CucumberMessages
 import io.github.fangzhengjie.cucumber.core.GherkinKeywordType
 import io.github.fangzhengjie.cucumber.core.GherkinSyntax

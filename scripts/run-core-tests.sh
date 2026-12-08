@@ -1,8 +1,8 @@
 #!/bin/sh
-# Compile and run the IDE-free SelfTest without the IntelliJ Platform.
+# Compile and run the IDE-free CoreTests without the IntelliJ Platform.
 #
 # The gradle build resolves the whole IDE platform, which is heavy and fragile
-# on CI. The SelfTest only needs the pure-Kotlin core/lang sources plus three
+# on CI. The CoreTests only needs the pure-Kotlin core/lang sources plus three
 # IDE-free ide files, so it is compiled here directly with kotlinc from Maven
 # Central artifacts. Run it as: sh scripts/run-core-tests.sh
 set -e
@@ -44,8 +44,8 @@ java -cp "$COMPILER_CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
   "$MAIN"/ide/JvmCommand.kt \
   "$MAIN"/ide/CucumberCommands.kt \
   "$MAIN"/ide/RunCommand.kt \
-  "$TEST"/SelfTest.kt \
+  "$TEST"/CoreTests.kt \
   "$TEST"/ReviewFixTests.kt
 
-java -cp "$OUT:$DEPS/kotlin-stdlib.jar" io.github.fangzhengjie.cucumber.SelfTest \
+java -cp "$OUT:$DEPS/kotlin-stdlib.jar" io.github.fangzhengjie.cucumber.CoreTests \
   src/test/resources/testdata/multi-language

@@ -1,6 +1,6 @@
 package io.github.fangzhengjie.cucumber
 
-import io.github.fangzhengjie.cucumber.SelfTest.equal
+import io.github.fangzhengjie.cucumber.CoreTests.equal
 import io.github.fangzhengjie.cucumber.ide.CucumberProcesses
 import io.github.fangzhengjie.cucumber.ide.RunCommand
 import java.nio.charset.Charset

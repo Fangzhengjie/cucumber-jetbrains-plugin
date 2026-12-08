@@ -9,7 +9,7 @@ import java.util.Locale
 
 /**
  * Builds the command that runs features or scenarios with the project's Cucumber runner. Shared by
- * the run configuration and the tool window; IDE-free (tested by SelfTest).
+ * the run configuration and the tool window; IDE-free (tested by CoreTests).
  */
 object CucumberCommands {
 

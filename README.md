@@ -161,11 +161,11 @@ plugin compiles against an installed IntelliJ IDEA 2026.2
 exists, IntelliJ IDEA `platformVersion` is downloaded.
 
 ```powershell
-./gradlew.bat build              # compile + SelfTest + format check + build/distributions/cucumber-jetbrains-plugin-<version>.zip
+./gradlew.bat build              # compile + CoreTests + format check + build/distributions/cucumber-jetbrains-plugin-<version>.zip
 ./gradlew.bat spotlessApply      # format Kotlin sources and build scripts (ktfmt, Meta style)
 ./gradlew.bat buildPlugin        # plugin zip only
 ./gradlew.bat runIde             # start a sandbox IDE with the plugin
-./gradlew.bat selfTest -PcucumberProjects=C:\src\my-service   # also check that project's steps all resolve
+./gradlew.bat coreTests -PcucumberProjects=C:\src\my-service   # also check that project's steps all resolve
 ```
 
 GitHub Actions runs the same checks on every push and pull request: the IDE-free core logic tests
@@ -179,7 +179,7 @@ sh scripts/run-core-tests.sh
 `build.ps1` wraps the same build and can install the result:
 
 ```powershell
-./build.ps1 -Project C:\src\my-service        # build + SelfTest, also checking that project
+./build.ps1 -Project C:\src\my-service        # build + CoreTests, also checking that project
 ./build.ps1 -Install -IdeHome "$env:LOCALAPPDATA\Programs\IntelliJ IDEA"   # install (IDE must be closed)
 ```
 
@@ -188,7 +188,7 @@ mirror, override `repositoryMaven`, `repositoryGradlePlugins`, `repositoryIntell
 `repositoryIntellijDependencies` in `~/.gradle/gradle.properties`. If `services.gradle.org` is
 blocked, also place the Gradle distribution in the wrapper cache.
 
-`SelfTest` (no IDE, no JUnit) runs unit cases for the IDE-free `core` package (literals, patterns,
+`CoreTests` (no IDE, no JUnit) runs unit cases for the IDE-free `core` package (literals, patterns,
 Gherkin dialects, formatter, outlines, tags, tag expressions, renames, run commands, Cucumber
 Messages) and a create-step snippet round-trip for every language (generate, insert, re-parse, must
 match). It also checks that every step in `src/test/resources/testdata/multi-language` matches
@@ -337,7 +337,7 @@ src/main/kotlin/io/github/fangzhengjie/cucumber/
             formatting, structure view, folding
   lang/     one adapter per source language: parse step definitions, write snippets
   ide/      step index and usages, navigation, rename, tool window, run configuration, settings
-src/test/kotlin/…/SelfTest.kt   dependency-free tests (./gradlew.bat selfTest)
+src/test/kotlin/…/CoreTests.kt   dependency-free tests (./gradlew.bat coreTests)
 src/test/resources/testdata/multi-language/  features + step files in every language (all must resolve)
 src/test/resources/testdata/ambiguous/ one undefined and one ambiguous step (negative IDE check)
 ```

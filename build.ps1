@@ -1,9 +1,9 @@
 ﻿<#
 .SYNOPSIS
-  Convenience wrapper around the Gradle build (./gradlew.bat buildPlugin selfTest).
+  Convenience wrapper around the Gradle build (./gradlew.bat buildPlugin coreTests).
 
 .DESCRIPTION
-  1. Runs SelfTest (unit cases, snippet round-trips and the src/test/resources/testdata/multi-language
+  1. Runs CoreTests (unit cases, snippet round-trips and the src/test/resources/testdata/multi-language
      fixture project). Extra projects can be checked with -Project.
   2. Builds build/distributions/cucumber-jetbrains-plugin-<version>.zip with the IntelliJ Platform
      Gradle Plugin (install with Settings | Plugins | gear | Install Plugin from Disk...).
@@ -35,7 +35,7 @@ function Find-Ide {
 }
 
 $gradleArgs = @('buildPlugin', '--console=plain', '-q')
-if (-not $SkipTests) { $gradleArgs += 'selfTest' }
+if (-not $SkipTests) { $gradleArgs += 'coreTests' }
 if ($IdeHome) { $gradleArgs += "-PplatformLocalPath=$IdeHome" }
 if ($Project.Count -gt 0) { $gradleArgs += "-PcucumberProjects=$($Project -join ',')" }
 & (Join-Path $root 'gradlew.bat') -p $root @gradleArgs

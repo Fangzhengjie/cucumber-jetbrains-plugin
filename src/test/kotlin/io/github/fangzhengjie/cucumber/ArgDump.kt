@@ -25,6 +25,6 @@ object WindowsArgsMain {
   @JvmStatic
   fun main(args: Array<String>) {
     WindowsArgsTest.run()
-    SelfTest.finish()
+    CoreTests.finish()
   }
 }
