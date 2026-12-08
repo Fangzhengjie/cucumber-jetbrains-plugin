@@ -27,6 +27,12 @@ interface LanguageAdapter {
       parseParameterTypes(text).map { (name, regex) -> ParameterTypeSpec(name, regex) }
 
   /**
+   * The hooks registered in `text` (`Before`, `After`, ...), in source order; empty for languages
+   * without them. Used to report hooks whose tag expression selects no scenario.
+   */
+  fun parseHooks(text: String): List<HookInfo> = emptyList()
+
+  /**
    * A step definition for `request`, and where to insert it into a file with `fileText` named
    * `fileName`.
    */

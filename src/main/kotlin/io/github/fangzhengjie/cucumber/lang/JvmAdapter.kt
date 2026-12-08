@@ -1,6 +1,7 @@
 package io.github.fangzhengjie.cucumber.lang
 
 import io.github.fangzhengjie.cucumber.core.Language
+import io.github.fangzhengjie.cucumber.core.HookInfo
 import io.github.fangzhengjie.cucumber.core.LanguageAdapter
 import io.github.fangzhengjie.cucumber.core.Literals
 import io.github.fangzhengjie.cucumber.core.PatternKind
@@ -25,7 +26,8 @@ class JvmAdapter private constructor(private val language: Language) : LanguageA
   override fun mayContainSteps(text: CharSequence): Boolean =
       StepWords.containsCall(text.toString(), CALL_WORDS, ".@$") ||
           ANNOTATION.containsMatchIn(text) ||
-          PARAMETER_TYPE.containsMatchIn(text)
+          PARAMETER_TYPE.containsMatchIn(text) ||
+          HOOK.containsMatchIn(text)
 
   override fun parse(text: String): List<StepDefinitionInfo> {
     val steps = ArrayList<StepDefinitionInfo>()
@@ -109,6 +111,65 @@ class JvmAdapter private constructor(private val language: Language) : LanguageA
         "true" -> true
         "false" -> false
         else -> null
+      }
+
+  private val HOOK =
+      Regex("""@\s*(?:[A-Za-z_]\w*\.)*(BeforeAll|AfterAll|Before|After)\b\s*\(?""")
+
+  /** `@Before("@tag")`, `@Before({"@a", "@b"})`, ...: the tag expression selects the scenarios. */
+  override fun parseHooks(text: String): List<HookInfo> {
+    val hooks = ArrayList<HookInfo>()
+    for (m in HOOK.findAll(text)) {
+      if (Literals.inComment(text, m.range.first, "//", true, false, language == Language.GROOVY)) {
+        continue
+      }
+      val keyword = m.groupValues[1]
+      val open = m.range.last
+      if (text.getOrNull(open) != '(') {
+        hooks.add(HookInfo(keyword, "", open))
+        continue
+      }
+      val close = matchingParen(text, open) ?: continue
+      val literals = stringLiterals(text, open + 1, close)
+      if (literals.isEmpty()) {
+        hooks.add(HookInfo(keyword, "", m.range.last))
+      } else {
+        hooks.add(
+            HookInfo(
+                keyword,
+                literals.joinToString(" ") { it.value },
+                literals.first().start,
+                literals.last().end))
+      }
+    }
+    return hooks
+  }
+
+  /** The string literals in `text[start, end)`, in order. */
+  private fun stringLiterals(text: String, start: Int, end: Int): List<Literals.Literal> {
+    val literals = ArrayList<Literals.Literal>()
+    var i = start
+    while (i < end) {
+      val c = text[i]
+      if (c == '"' || c == '\'') {
+        val literal = literalAt(text, i)
+        if (literal != null) {
+          literals.add(literal)
+          i = literal.end
+          continue
+        }
+      }
+      i++
+    }
+    return literals
+  }
+
+  /** The string literal at [position], with the language's quoting rules. */
+  private fun literalAt(text: String, position: Int): Literals.Literal? =
+      when (language) {
+        Language.KOTLIN -> Literals.kotlin(text, position)
+        Language.GROOVY -> Literals.groovy(text, position)
+        else -> Literals.java(text, position)
       }
 
   /** The value of a string literal argument, null when it is not a literal (a constant, ...). */

@@ -7,6 +7,7 @@ import io.github.fangzhengjie.cucumber.core.GherkinFormatter
 import io.github.fangzhengjie.cucumber.core.GherkinKeywordType
 import io.github.fangzhengjie.cucumber.core.GherkinOutline
 import io.github.fangzhengjie.cucumber.core.GherkinSyntax
+import io.github.fangzhengjie.cucumber.core.HookInfo
 import io.github.fangzhengjie.cucumber.core.IgnoredPaths
 import io.github.fangzhengjie.cucumber.core.Language
 import io.github.fangzhengjie.cucumber.core.Literals
@@ -26,6 +27,8 @@ import io.github.fangzhengjie.cucumber.ide.CucumberCommands
 import io.github.fangzhengjie.cucumber.ide.JvmCommand
 import io.github.fangzhengjie.cucumber.lang.JavaScriptAdapter
 import io.github.fangzhengjie.cucumber.lang.JvmAdapter
+import io.github.fangzhengjie.cucumber.lang.PythonAdapter
+import io.github.fangzhengjie.cucumber.lang.RubyAdapter
 import io.github.fangzhengjie.cucumber.lang.RustAdapter
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -52,6 +55,7 @@ object SelfTest {
     comments()
     snippetsRoundTrip()
     customTypeSnippets()
+    hooks()
     stepTextTemplates(args)
     ctrlHoverLiteralRanges()
     stepWordsCoverAdapters(args)
@@ -2391,6 +2395,50 @@ object SelfTest {
         listOf(Snippets.Part(Snippets.PartType.TEXT, "the button is red")),
         Snippets.request("given", "the button is red", false, false).parts,
         "no custom types unchanged")
+  }
+
+  private fun hooks() {
+    val jvm =
+        JvmAdapter.JAVA.parseHooks(
+            "@Before(\"@smoke and not @wip\")\nfun setUp() {}\n@AfterAll\nfun down() {}\n" +
+                "@Before({ \"@a\", \"@b\" })\nfun two() {}\n")
+    equal(3, jvm.size, "jvm hook count")
+    equal("Before", jvm[0].keyword, "jvm hook keyword")
+    equal("@smoke and not @wip", jvm[0].tags, "jvm hook tags")
+    check(jvm[0].end > jvm[0].offset, "jvm hook tag span")
+    equal("", jvm[1].tags, "jvm hook without tags")
+    equal("@a @b", jvm[2].tags, "jvm hook tag array")
+    val js =
+        JavaScriptAdapter.parseHooks(
+            "Before({ tags: '@smoke' }, () => {});\n" +
+                "After({ tags: ['@a', '@b'] }, async () => {});\n" +
+                "BeforeAll(async () => {});\n")
+    equal(3, js.size, "js hook count")
+    equal("@smoke", js[0].tags, "js hook tags object")
+    check(js[0].end > js[0].offset, "js hook tag span")
+    equal("@a @b", js[1].tags, "js hook tags array")
+    equal("", js[2].tags, "js hook without tags")
+    val py =
+        PythonAdapter.parseHooks("@before('@tag')\ndef s():\n    pass\n\n@after\ndef t():\n    pass\n")
+    equal(2, py.size, "python hook count")
+    equal("@tag", py[0].tags, "python hook tags")
+    equal("", py[1].tags, "python hook without tags")
+    val rb = RubyAdapter.parseHooks("Before('@tag') do\nend\n\nAfter do\nend\n")
+    equal(2, rb.size, "ruby hook count")
+    equal("@tag", rb[0].tags, "ruby hook tags")
+    equal("", rb[1].tags, "ruby hook without tags")
+    check(HookInfo("Before", "@a and not @b", 0).appliesTo(listOf("@a")), "hook applies")
+    check(
+        !HookInfo("Before", "@a and not @b", 0).appliesTo(listOf("@a", "@b")),
+        "hook does not apply")
+    check(HookInfo("Before", "", 0).appliesTo(emptyList()), "blank tags apply")
+    check(
+        HookInfo("Before", "@a and", 0).appliesTo(listOf("@a")),
+        "invalid tags apply like the runtimes")
+    equal(
+        0,
+        JvmAdapter.JAVA.parse("@Before(\"@x\")\nfun s() {}\n").size,
+        "hooks are not steps")
   }
 
   private fun comments() {
