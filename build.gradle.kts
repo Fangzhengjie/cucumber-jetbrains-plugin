@@ -1,3 +1,4 @@
+import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -38,6 +39,10 @@ dependencies {
     // feature: run - test tree (SM runner) and the optional Java debugger integration.
     bundledPlugin("intellij.testRunner.plugin")
     bundledPlugin("com.intellij.java")
+    // Fixture tests (BasePlatformTestCase) need the platform test framework on the test classpath.
+    // Bundled (the IDE's lib/testFramework.jar) does not exist in the 2026.x distributions, so the
+    // framework comes from the platform Maven coordinates instead.
+    testFramework(TestFrameworkType.Platform)
   }
   // The IDE provides the Kotlin stdlib to the plugin; CoreTests runs outside the IDE.
   testImplementation(kotlin("stdlib"))
@@ -45,6 +50,9 @@ dependencies {
   testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
   // Gradle 9 no longer injects the JUnit Platform launcher itself.
   testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.11.4")
+  // BasePlatformTestCase (fixture tests) is JUnit 3 style; the vintage engine runs it on the
+  // JUnit Platform.
+  testRuntimeOnly("org.junit.vintage:junit-vintage-engine:5.11.4")
 }
 
 java {
