@@ -24,7 +24,7 @@ object CppAdapter : LanguageAdapter {
       if (Literals.inComment(text, definition.range.first, "//", true, false, false)) {
         continue
       }
-      val literal = Literals.java(text, definition.range.last + 1) ?: continue
+      val literal = Literals.cpp(text, definition.range.last + 1) ?: continue
       val keyword = definition.groupValues[1].lowercase(Locale.ROOT)
       steps.add(
           StepDefinitionInfo.of(
