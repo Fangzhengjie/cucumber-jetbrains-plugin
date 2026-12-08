@@ -7,16 +7,41 @@
   <description><![CDATA[
     <p>Cucumber support for any JetBrains IDE, with no other plugins required.</p>
     <ul>
-      <li>Highlighting, formatting, folding and structure view for <code>.feature</code> files, in any spoken language</li>
+      <li>
+        Highlighting, formatting, folding and structure view for <code>.feature</code> files, in any
+        spoken language (about 80 Gherkin dialects, including Chinese keywords)
+      </li>
+      <li>
+        Data tables: column alignment on reformat, column-count checks and table parameters in
+        generated step definitions
+      </li>
       <li>Ctrl+click from steps to step definitions and back, with usage counts in the gutter</li>
-      <li>Undefined and ambiguous step checks, with quick fixes to create step definitions</li>
+      <li>
+        Undefined, ambiguous and Scenario Outline parameter checks, with quick fixes to create step
+        definitions
+      </li>
+      <li>Find unused steps and hooks across the project</li>
       <li>Run and debug features or scenarios, with results in the test tree</li>
       <li>A Cucumber tool window to browse and filter features by text or tag expression</li>
     </ul>
-    <p>Step definitions are detected for Java, Kotlin, Groovy, Scala, JavaScript/TypeScript, Python,
-    Ruby, Go, Rust, C# and C++.</p>
+    <p>
+      Step definitions are detected for Java, Kotlin, Groovy, Scala, JavaScript/TypeScript, Python,
+      Ruby, Go, Rust, C# and C++.
+    </p>
     <p>Released under the MIT License.</p>
   ]]></description>
+
+  <change-notes><![CDATA[
+    <h3>0.0.7</h3>
+    <p>Metadata release: refreshed plugin description and What's New. Functional changes since 0.0.5:</p>
+    <ul>
+      <li>Data tables: column alignment on reformat, a column-count inspection, table parameters in generated step definitions, table highlighting and folding</li>
+      <li>Unused step and hook detection surfaced across the project</li>
+      <li>IDE-layer unit tests now run in CI; the tool window code is split into focused files</li>
+    </ul>
+    <h3>0.0.5</h3>
+    <p>First stable-channel release: Gherkin language support, navigation, completion, formatting, step definition generation, run configurations and the Cucumber tool window.</p>
+  ]]></change-notes>
 
   <idea-version since-build="262" />
 
