@@ -2282,9 +2282,28 @@ object SelfTest {
     check(
         Pattern.compile(expression).matcher("I have 3 cucumbers in my belly (really)").find(),
         "expression plural")
+    // Lenient on purpose: the official grammar rejects a slash that follows a word, but real
+    // step definitions (and the fixtures here) use `belly/stomach`-style alternations.
     check(
         Pattern.compile(expression).matcher("I have 1 cucumber in my stomach (really)").find(),
         "expression alternation")
+    // Official cucumber-expressions test data: matches-alternation.yaml
+    check(
+        Pattern.compile(Patterns.cucumberExpression("mice/rats and rats\\/mice"))
+            .matcher("rats and rats/mice")
+            .matches(),
+        "official alternation case")
+    // Parameters substitute inside an optional group; nested groups stay literal.
+    val optionalParam = Patterns.cucumberExpression("have ({int}) cukes")
+    check(Pattern.compile(optionalParam).matcher("have 3 cukes").matches(), "optional parameter")
+    // Skipping the group keeps the literal spaces around it, like the official grammar.
+    check(Pattern.compile(optionalParam).matcher("have  cukes").matches(), "optional skipped")
+    check(
+        !Pattern.compile(optionalParam).matcher("have cukes").matches(),
+        "optional skipped keeps surrounding text")
+    check(
+        !Pattern.compile(optionalParam).matcher("have x cukes").matches(),
+        "optional parameter typed")
     check(
         !Pattern.compile(expression).matcher("I have x cucumbers in my belly (really)").find(),
         "expression int")

@@ -134,9 +134,8 @@ object StepArguments {
               val close = pattern.indexOf('}', i)
               parameters.add(Parameter(pattern.substring(i, close + 1), i, close + 1))
               i = close + 1
-            } else if (c == '(' && pattern.indexOf(')', i) > 0) {
-              i = pattern.indexOf(')', i) + 1
             } else {
+              // Parentheses just bracket: parameters inside an optional group are captured too.
               i++
             }
           }
