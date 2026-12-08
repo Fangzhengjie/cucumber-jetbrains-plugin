@@ -342,6 +342,8 @@ src/test/resources/testdata/multi-language/  features + step files in every lang
 src/test/resources/testdata/ambiguous/ one undefined and one ambiguous step (negative IDE check)
 ```
 
+For coding-agent guidance (commands, conventions, pitfalls), see [AGENTS.md](AGENTS.md).
+
 ## License
 
 The plugin and its source code are released under the [MIT License](LICENSE).
