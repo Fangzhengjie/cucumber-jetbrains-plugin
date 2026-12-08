@@ -2664,6 +2664,27 @@ object CoreTests {
       val file = SAMPLE_FILES.getValue(language)
       language.adapter().snippet(request, file, "steps." + language.extensions()[0]).apply(file)
     }
+
+    // Rows whose cell count differs from the header are reported with their offsets.
+    val ragged =
+        "Feature: f\n  Scenario: s\n    Given a table\n      | a | b |\n      | 1 |\n    # comment\n      | 2 | 3 |\n    Then ok\n"
+    val problems = GherkinSyntax.tableRowProblems(ragged)
+    equal(1, problems.size, "ragged table problem count")
+    equal(
+        "| 1 |", ragged.substring(problems[0].start, problems[0].end).trim(), "row offsets")
+    check(
+        problems[0].message.contains("1 cell(s)") && problems[0].message.contains("2"),
+        "problem message: ${problems[0].message}")
+    val examples = "Feature: f\n  Scenario Outline: s\n    Given <a>\n    Examples:\n      | a | b |\n      | 1 |\n"
+    equal(
+        1,
+        GherkinSyntax.tableRowProblems(examples).size,
+        "Examples table mismatch reported")
+    equal(
+        emptyList<GherkinSyntax.TableProblem>(),
+        GherkinSyntax.tableRowProblems(
+            "Feature: f\n  Scenario: s\n    Given a table\n      | a | b |\n      | 1 | 2 |\n"),
+        "consistent table has no problems")
   }
 
   private fun featureSteps(file: Path): List<FeatureStep> {
