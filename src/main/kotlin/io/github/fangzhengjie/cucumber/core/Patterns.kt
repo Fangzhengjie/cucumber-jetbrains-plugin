@@ -92,6 +92,11 @@ object Patterns {
   /**
    * A Cucumber Expression as an anchored regex. [customTypes] maps a parameter type name to its
    * regex (see [expressionParameter]).
+   *
+   * Two lenient deviations from the official grammar, both safer than rejecting a real step
+   * definition: parameters substitute inside an optional group (`( ... )`), where nested groups
+   * and slashes stay literal text; and a `/` alternates wherever it appears, while the official
+   * parser only allows one after the start, a whitespace or a `}`.
    */
   @JvmStatic
   fun cucumberExpression(
@@ -111,10 +116,9 @@ object Patterns {
         val close = expression.indexOf('}', i)
         piece.append(expressionParameter(expression.substring(i + 1, close), customTypes))
         i = close + 1
-      } else if (c == '(' && expression.indexOf(')', i) > 0) {
-        val close = expression.indexOf(')', i)
-        piece.append("(?:").append(Pattern.quote(expression.substring(i + 1, close))).append(")?")
-        i = close + 1
+      } else if (c == '(' && matchingParen(expression, i) > 0) {
+        piece.append("(?:").append(optionalGroup(expression, i, customTypes)).append(")?")
+        i = matchingParen(expression, i) + 1
       } else if (c == '/') {
         alternatives.add(piece.toString())
         piece.setLength(0)
@@ -130,6 +134,59 @@ object Patterns {
     }
     flushWord(regex, alternatives, piece)
     return regex.append('$').toString()
+  }
+
+  /**
+   * Index of the `)` that closes the `(` at [open], or -1 when there is none. `{...}` parameters
+   * and escapes are opaque, so a parenthesis inside either does not nest the group.
+   */
+  private fun matchingParen(text: String, open: Int): Int {
+    var depth = 0
+    var i = open
+    while (i < text.length) {
+      when (val c = text[i]) {
+        '\\' -> i++
+        '{' -> i = text.indexOf('}', i).let { if (it < 0) text.length else it }
+        '(' -> depth++
+        ')' -> if (--depth == 0) {
+          return i
+        }
+      }
+      i++
+    }
+    return -1
+  }
+
+  /**
+   * The regex of an optional group's content: parameters substitute as everywhere, while nested
+   * parentheses and slashes stay literal text (the official grammar rejects both, this stays
+   * lenient instead of failing the whole expression).
+   */
+  private fun optionalGroup(
+      text: String,
+      open: Int,
+      customTypes: Map<String, String>,
+  ): String {
+    val close = matchingParen(text, open)
+    val content = StringBuilder()
+    var i = open + 1
+    while (i < close) {
+      val c = text[i]
+      if (c == '\\' && i + 1 < close) {
+        content.append(Pattern.quote(text[i + 1].toString()))
+        i += 2
+        continue
+      }
+      val parameterEnd = text.indexOf('}', i)
+      if (c == '{' && parameterEnd in (i + 1) until close) {
+        content.append(expressionParameter(text.substring(i + 1, parameterEnd), customTypes))
+        i = parameterEnd + 1
+        continue
+      }
+      content.append(Pattern.quote(c.toString()))
+      i++
+    }
+    return content.toString()
   }
 
   private fun flushWord(
