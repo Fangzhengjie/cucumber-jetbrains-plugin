@@ -91,7 +91,8 @@ object Snippets {
     // a number or a quoted string inside such a span stays part of it.
     val matches = ArrayList<Span>()
     for (span in customSpans(stepText, customTypes)) {
-      matches.add(Span(span.start, span.end, Part(PartType.CUSTOM, span.text, span.part.customType)))
+      matches.add(
+          Span(span.start, span.end, Part(PartType.CUSTOM, span.text, span.part.customType)))
     }
     val tokens = TOKEN.matcher(stepText)
     while (tokens.find()) {
@@ -155,7 +156,8 @@ object Snippets {
         if (matcher.start() == matcher.end()) {
           continue
         }
-        found.add(Span(matcher.start(), matcher.end(), Part(PartType.CUSTOM, matcher.group(), spec.name)))
+        found.add(
+            Span(matcher.start(), matcher.end(), Part(PartType.CUSTOM, matcher.group(), spec.name)))
       }
     }
     // Stable: equal starts keep the preferential-first order above.

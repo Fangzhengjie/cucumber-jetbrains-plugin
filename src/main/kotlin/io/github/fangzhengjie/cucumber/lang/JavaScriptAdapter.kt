@@ -4,8 +4,8 @@ import io.github.fangzhengjie.cucumber.core.HookInfo
 import io.github.fangzhengjie.cucumber.core.Language
 import io.github.fangzhengjie.cucumber.core.LanguageAdapter
 import io.github.fangzhengjie.cucumber.core.Literals
-import io.github.fangzhengjie.cucumber.core.PatternKind
 import io.github.fangzhengjie.cucumber.core.ParameterTypeSpec
+import io.github.fangzhengjie.cucumber.core.PatternKind
 import io.github.fangzhengjie.cucumber.core.Patterns
 import io.github.fangzhengjie.cucumber.core.Snippets
 import io.github.fangzhengjie.cucumber.core.StepDefinitionInfo
@@ -29,8 +29,9 @@ object JavaScriptAdapter : LanguageAdapter {
   override fun language(): Language = Language.JAVASCRIPT
 
   override fun mayContainSteps(text: CharSequence): Boolean =
-      CALL.containsMatchIn(text) || PARAMETER_TYPE.containsMatchIn(text) ||
-      HOOK.containsMatchIn(text)
+      CALL.containsMatchIn(text) ||
+          PARAMETER_TYPE.containsMatchIn(text) ||
+          HOOK.containsMatchIn(text)
 
   /**
    * cucumber-js's `defineParameterType({ name: 'color', regexp: /red|blue/ })`: the `name` and
@@ -140,8 +141,8 @@ object JavaScriptAdapter : LanguageAdapter {
   private val HOOK = Regex("""\b(BeforeAll|AfterAll|AfterSteps|Before|After)\s*\(""")
 
   /**
-   * cucumber-js hooks: `Before(fn)`, `Before({ tags: '@smoke' }, fn)`, `After({ tags: ['@a',
-   * '@b'] }, fn)`, ...; the tag expression selects the scenarios the hook runs for.
+   * cucumber-js hooks: `Before(fn)`, `Before({ tags: '@smoke' }, fn)`, `After({ tags: ['@a', '@b']
+   * }, fn)`, ...; the tag expression selects the scenarios the hook runs for.
    */
   override fun parseHooks(text: String): List<HookInfo> {
     val hooks = ArrayList<HookInfo>()

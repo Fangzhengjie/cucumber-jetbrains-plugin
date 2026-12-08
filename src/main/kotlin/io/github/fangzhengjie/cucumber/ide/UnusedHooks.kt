@@ -15,8 +15,8 @@ import com.intellij.usages.UsageViewManager
 import com.intellij.usages.UsageViewPresentation
 
 /**
- * The hooks whose tag expression selects no scenario in the project: dead test setup, listed in
- * the Find tool window like [UnusedStepDefinitions] does for steps.
+ * The hooks whose tag expression selects no scenario in the project: dead test setup, listed in the
+ * Find tool window like [UnusedStepDefinitions] does for steps.
  */
 object UnusedHooks {
 
@@ -26,8 +26,7 @@ object UnusedHooks {
         stepReadAction(project, "Finding unused Cucumber hooks...") {
           val usages = StepUsageIndex.get(project)
           usageInfos(usages.unusedHooks()) to usages.index.hooks.size
-        }
-            ?: return
+        } ?: return
     val (infos, total) = found
     if (infos.isEmpty()) {
       notify(project, "No unused hooks ($total checked)", NotificationType.INFORMATION)

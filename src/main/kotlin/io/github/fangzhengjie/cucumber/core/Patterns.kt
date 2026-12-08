@@ -94,9 +94,9 @@ object Patterns {
    * regex (see [expressionParameter]).
    *
    * Two lenient deviations from the official grammar, both safer than rejecting a real step
-   * definition: parameters substitute inside an optional group (`( ... )`), where nested groups
-   * and slashes stay literal text; and a `/` alternates wherever it appears, while the official
-   * parser only allows one after the start, a whitespace or a `}`.
+   * definition: parameters substitute inside an optional group (`( ... )`), where nested groups and
+   * slashes stay literal text; and a `/` alternates wherever it appears, while the official parser
+   * only allows one after the start, a whitespace or a `}`.
    */
   @JvmStatic
   fun cucumberExpression(
@@ -148,9 +148,10 @@ object Patterns {
         '\\' -> i++
         '{' -> i = text.indexOf('}', i).let { if (it < 0) text.length else it }
         '(' -> depth++
-        ')' -> if (--depth == 0) {
-          return i
-        }
+        ')' ->
+            if (--depth == 0) {
+              return i
+            }
       }
       i++
     }

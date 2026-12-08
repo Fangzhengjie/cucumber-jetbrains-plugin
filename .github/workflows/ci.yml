@@ -29,6 +29,9 @@ jobs:
       - name: Compile and run the dependency-free self-test suite
         run: sh scripts/run-core-tests.sh
 
+      - name: Check formatting (ktfmt)
+        run: ./gradlew --no-daemon spotlessCheck
+
   build-plugin:
     name: Build plugin zip
     runs-on: ubuntu-latest
