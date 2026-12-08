@@ -467,6 +467,37 @@ object Literals {
     return if (c == '\'' || c == '"') quoted(text, position, c, Escapes.C_LIKE, false) else null
   }
 
+  /** C++: raw `R"delim(...)delim"` or quoted, with optional `u8`/`u`/`U`/`L` prefixes. */
+  @JvmStatic
+  fun cpp(text: String, position: Int): Literal? {
+    var i = position
+    while (i < text.length && text[i] != 'R' && text[i] != '"') {
+      if ("uUL8".indexOf(text[i]) < 0) {
+        return null
+      }
+      i++
+    }
+    if (i < text.length && text[i] == 'R') {
+      i++
+      if (i >= text.length || text[i] != '"') {
+        return null
+      }
+      val open = text.indexOf('(', i + 1)
+      if (open < 0) {
+        return null
+      }
+      val delimiter = text.substring(i + 1, open)
+      val terminator = ")" + delimiter + "\""
+      val end = text.indexOf(terminator, open + 1)
+      return if (end < 0) null
+      else Literal(text.substring(open + 1, end), position, end + terminator.length)
+    }
+    if (i >= text.length || text[i] != '"') {
+      return null
+    }
+    return quoted(text, i, '"', Escapes.C_LIKE, false)
+  }
+
   /** C#: `"..."`, verbatim `@"..."` or raw `"""..."""`; interpolated is dynamic. */
   @JvmStatic
   fun cSharp(text: String, position: Int): Literal? {

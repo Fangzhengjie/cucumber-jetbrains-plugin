@@ -1922,6 +1922,14 @@ object SelfTest {
         "blocks: js regex and template literal")
     val cpp = "GIVEN(\"^a\$\") {\n  REGEX_PARAM(int, n);\n  if (n) { }\n}\n"
     equal(cpp.trimEnd(), one(Language.CPP, cpp, "^a\$"), "blocks: c++ macro")
+    // A raw-string pattern registers, and a raw string with braces and quotes inside the
+    // body does not break the block delimiting.
+    val cppRaw =
+        "GIVEN(R\"(\\d+)\") {\n  auto re = R\"(say \"hi\" { })\";\n  REGEX_PARAM(int, n);\n}\n"
+    val cppRawDefs = Language.CPP.adapter().parse(cppRaw)
+    equal(1, cppRawDefs.size, "c++ raw string pattern parsed")
+    equal("\\d+", cppRawDefs.single().pattern, "c++ raw string pattern value")
+    equal(cppRaw.trimEnd(), one(Language.CPP, cppRaw, "\\d+"), "blocks: c++ raw string body")
     val scala = "Given(\"\"\"x\"\"\") { () =>\n  val s = \"}\"\n}\n"
     equal(scala.trimEnd(), one(Language.SCALA, scala, "x"), "blocks: scala multi-line closure")
     val javaText = texts["Steps.java"]!!
@@ -2323,6 +2331,14 @@ object SelfTest {
         request,
         stepText)
     roundTrip(Language.JAVASCRIPT, "", "steps.ts", request, stepText)
+    val goRuneFile =
+        "func Steps(ctx *godog.ScenarioContext) {\n\tctx.Step(\"^a$\", func() error { _ = '\\''; return nil })\n}\n"
+    val goRune = Language.GO.adapter().snippet(request, goRuneFile, "steps.go")
+    val goRuneResult = goRune.apply(goRuneFile)
+    check(
+        !goRuneResult.contains("// Register in") &&
+            goRuneResult.contains("ctx.Step(`^the user"),
+        "Go snippet finds the initializer closing brace past a rune escape:\n$goRuneResult")
     val goFallback = Language.GO.adapter().snippet(request, "package steps\n", "steps.go")
     val goResult = goFallback.apply("package steps\n")
     check(
