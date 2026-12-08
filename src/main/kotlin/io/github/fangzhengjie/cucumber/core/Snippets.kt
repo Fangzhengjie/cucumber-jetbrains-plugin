@@ -2,6 +2,7 @@ package io.github.fangzhengjie.cucumber.core
 
 import java.util.Locale
 import java.util.regex.Pattern
+import java.util.regex.PatternSyntaxException
 
 /** Turns step text into the pieces every language's step-definition snippet is built from. */
 object Snippets {
@@ -11,10 +12,13 @@ object Snippets {
     STRING,
     INT,
     FLOAT,
+
+    /** A span matched by a custom parameter type; [Part.customType] names it. */
+    CUSTOM,
   }
 
   /** A piece of step text. `STRING` text keeps its quotes. */
-  data class Part(val type: PartType, val text: String)
+  data class Part(val type: PartType, val text: String, val customType: String? = null)
 
   /**
    * What to generate.
@@ -74,26 +78,97 @@ object Snippets {
   private val REGEX_SPECIAL: Pattern = Pattern.compile("([\\\\^\$.|?*+()\\[\\]{}])")
   private val NON_WORD: Pattern = Pattern.compile("[^a-z0-9]+")
 
+  @JvmOverloads
   @JvmStatic
-  fun request(keyword: String?, stepText: String, docString: Boolean, dataTable: Boolean): Request {
-    val parts = ArrayList<Part>()
-    val m = TOKEN.matcher(stepText)
-    var last = 0
-    while (m.find()) {
-      if (m.start() > last) {
-        parts.add(Part(PartType.TEXT, stepText.substring(last, m.start())))
+  fun request(
+      keyword: String?,
+      stepText: String,
+      docString: Boolean,
+      dataTable: Boolean,
+      customTypes: List<ParameterTypeSpec> = emptyList(),
+  ): Request {
+    // Custom parameter types claim their spans first, like the official snippet generators do;
+    // a number or a quoted string inside such a span stays part of it.
+    val matches = ArrayList<Span>()
+    for (span in customSpans(stepText, customTypes)) {
+      matches.add(Span(span.start, span.end, Part(PartType.CUSTOM, span.text, span.part.customType)))
+    }
+    val tokens = TOKEN.matcher(stepText)
+    while (tokens.find()) {
+      if (matches.any { it.start <= tokens.start() && tokens.end() <= it.end }) {
+        continue
       }
-      val token = m.group()
+      val token = tokens.group()
       val type =
           if (token.startsWith("\"") || token.startsWith("'")) PartType.STRING
           else if (token.contains(".")) PartType.FLOAT else PartType.INT
-      parts.add(Part(type, token))
-      last = m.end()
+      matches.add(Span(tokens.start(), tokens.end(), Part(type, token)))
+    }
+    matches.sortBy { it.start }
+    val parts = ArrayList<Part>()
+    var last = 0
+    for (match in matches) {
+      if (match.start > last) {
+        parts.add(Part(PartType.TEXT, stepText.substring(last, match.start)))
+      }
+      parts.add(match.part)
+      last = match.end
     }
     if (last < stepText.length) {
       parts.add(Part(PartType.TEXT, stepText.substring(last)))
     }
     return Request(normalizeKeyword(keyword), parts, docString, dataTable)
+  }
+
+  /** A span of step text claimed by a custom parameter type. */
+  private class Span(val start: Int, val end: Int, val part: Part) {
+    val text: String
+      get() = part.text
+  }
+
+  /**
+   * Non-overlapping matches of the types' snippet regexes, preferential types winning overlaps;
+   * types with [ParameterTypeSpec.useInSnippets] false and invalid regexes are skipped.
+   */
+  private fun customSpans(
+      stepText: String,
+      customTypes: List<ParameterTypeSpec>,
+  ): List<Span> {
+    if (customTypes.isEmpty()) {
+      return emptyList()
+    }
+    val found = ArrayList<Span>()
+    val ordered =
+        customTypes.sortedWith(compareByDescending<ParameterTypeSpec> { it.preferForRegexMatch })
+    for (spec in ordered) {
+      if (!spec.useInSnippets) {
+        continue
+      }
+      val pattern =
+          try {
+            Pattern.compile(spec.snippetRegex)
+          } catch (e: PatternSyntaxException) {
+            continue
+          }
+      val matcher = pattern.matcher(stepText)
+      while (matcher.find()) {
+        if (matcher.start() == matcher.end()) {
+          continue
+        }
+        found.add(Span(matcher.start(), matcher.end(), Part(PartType.CUSTOM, matcher.group(), spec.name)))
+      }
+    }
+    // Stable: equal starts keep the preferential-first order above.
+    found.sortBy { it.start }
+    val spans = ArrayList<Span>()
+    var lastEnd = -1
+    for (span in found) {
+      if (span.start >= lastEnd) {
+        spans.add(span)
+        lastEnd = span.end
+      }
+    }
+    return spans
   }
 
   /** `given`, `when` or `then`; anything else becomes `given`. */
@@ -143,9 +218,11 @@ object Snippets {
 
   @JvmStatic
   fun argumentNames(request: Request): List<String> {
+    val parameters = request.parts.filter { it.type != PartType.TEXT }
     val names = ArrayList<String>()
-    for (i in 0 until request.parameterTypes().size) {
-      names.add("arg$i")
+    for (i in parameters.indices) {
+      val custom = parameters[i].customType
+      names.add(if (custom != null) custom else "arg$i")
     }
     return names
   }
@@ -160,6 +237,7 @@ object Snippets {
         PartType.STRING -> expression.append("{string}")
         PartType.INT -> expression.append("{int}")
         PartType.FLOAT -> expression.append("{float}")
+        PartType.CUSTOM -> expression.append('{').append(part.customType).append('}')
       }
     }
     return expression.toString()
@@ -178,6 +256,8 @@ object Snippets {
         }
         PartType.INT -> regex.append("(-?\\d+)")
         PartType.FLOAT -> regex.append("(-?\\d*\\.?\\d+)")
+        // The type's own regex is unknown here; keep the matched text literal.
+        PartType.CUSTOM -> regex.append(Pattern.quote(part.text))
       }
     }
     return regex.append('$').toString()
@@ -196,6 +276,7 @@ object Snippets {
           format.append(quote).append("{arg").append(index++).append('}').append(quote)
         }
         PartType.INT -> format.append("{arg").append(index++).append(":d}")
+        PartType.CUSTOM -> format.append("{arg").append(index++).append('}')
         PartType.FLOAT -> format.append("{arg").append(index++).append(":f}")
       }
     }

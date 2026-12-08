@@ -4,6 +4,7 @@ import io.github.fangzhengjie.cucumber.core.Language
 import io.github.fangzhengjie.cucumber.core.LanguageAdapter
 import io.github.fangzhengjie.cucumber.core.Literals
 import io.github.fangzhengjie.cucumber.core.PatternKind
+import io.github.fangzhengjie.cucumber.core.ParameterTypeSpec
 import io.github.fangzhengjie.cucumber.core.Patterns
 import io.github.fangzhengjie.cucumber.core.Snippets
 import io.github.fangzhengjie.cucumber.core.StepDefinitionInfo
@@ -38,21 +39,31 @@ object JavaScriptAdapter : LanguageAdapter {
    */
   override fun parseParameterTypes(text: String): Map<String, String> {
     val types = LinkedHashMap<String, String>()
-    for (m in PARAMETER_TYPE.findAll(text)) {
-      if (Literals.inComment(text, m.range.first, "//", true, false, true)) {
-        continue
-      }
-      val type = parameterType(text, m.range.last) ?: continue
-      types.putIfAbsent(type.first, type.second)
+    for (spec in parseParameterTypeSpecs(text)) {
+      types.putIfAbsent(spec.name, spec.regex)
     }
     return types
   }
 
+  override fun parseParameterTypeSpecs(text: String): List<ParameterTypeSpec> {
+    val specs = LinkedHashMap<String, ParameterTypeSpec>()
+    for (m in PARAMETER_TYPE.findAll(text)) {
+      if (Literals.inComment(text, m.range.first, "//", true, false, true)) {
+        continue
+      }
+      val spec = parameterType(text, m.range.last) ?: continue
+      specs.putIfAbsent(spec.name, spec)
+    }
+    return specs.values.toList()
+  }
+
   /** The `defineParameterType({...})` object literal, [brace] the offset of its `{`. */
-  private fun parameterType(text: String, brace: Int): Pair<String, String>? {
+  private fun parameterType(text: String, brace: Int): ParameterTypeSpec? {
     val close = matchingBrace(text, brace) ?: return null
     var name: String? = null
     var regex: String? = null
+    var useForSnippets: String? = null
+    var preferForRegexMatch = false
     var depth = 0
     var parens = 0
     var i = brace + 1
@@ -110,6 +121,9 @@ object JavaScriptAdapter : LanguageAdapter {
         when (key) {
           "name" -> name = stringAt(text, j)
           "regexp" -> regex = regexAt(text, j)
+          // A regex literal or a string; anything else (a variable, ...) is ignored.
+          "useForSnippets" -> useForSnippets = regexAt(text, j) ?: stringAt(text, j)
+          "preferForRegexMatch" -> preferForRegexMatch = boolAt(text, j) ?: false
           else -> {}
         }
         i = j
@@ -118,7 +132,18 @@ object JavaScriptAdapter : LanguageAdapter {
     }
     val pattern = regex ?: return null
     val typeName = name ?: return null
-    return typeName to pattern
+    return ParameterTypeSpec(typeName, pattern, useForSnippets, preferForRegexMatch)
+  }
+
+  /** The `true`/`false` literal at [start], null when it is not one. */
+  private fun boolAt(text: String, start: Int): Boolean? {
+    if (text.startsWith("true", start)) {
+      return true
+    }
+    if (text.startsWith("false", start)) {
+      return false
+    }
+    return null
   }
 
   /** The string literal at [start], null when it is not one (a variable, ...). */
@@ -258,7 +283,9 @@ object JavaScriptAdapter : LanguageAdapter {
     val names = Snippets.argumentNames(request)
     val types = request.parameterTypes()
     for (i in names.indices) {
-      val type = if (types[i] == Snippets.PartType.STRING) "string" else "number"
+      val type =
+          if (types[i] == Snippets.PartType.INT || types[i] == Snippets.PartType.FLOAT) "number"
+          else "string"
       parameters.add(if (typeScript) names[i] + ": " + type else names[i])
     }
     if (request.docString) {

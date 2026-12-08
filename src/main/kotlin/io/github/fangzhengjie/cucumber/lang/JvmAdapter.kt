@@ -4,6 +4,7 @@ import io.github.fangzhengjie.cucumber.core.Language
 import io.github.fangzhengjie.cucumber.core.LanguageAdapter
 import io.github.fangzhengjie.cucumber.core.Literals
 import io.github.fangzhengjie.cucumber.core.PatternKind
+import io.github.fangzhengjie.cucumber.core.ParameterTypeSpec
 import io.github.fangzhengjie.cucumber.core.Patterns
 import io.github.fangzhengjie.cucumber.core.Snippets
 import io.github.fangzhengjie.cucumber.core.StepDefinitionInfo
@@ -51,14 +52,22 @@ class JvmAdapter private constructor(private val language: Language) : LanguageA
    */
   override fun parseParameterTypes(text: String): Map<String, String> {
     val types = LinkedHashMap<String, String>()
+    for (spec in parseParameterTypeSpecs(text)) {
+      types.putIfAbsent(spec.name, spec.regex)
+    }
+    return types
+  }
+
+  override fun parseParameterTypeSpecs(text: String): List<ParameterTypeSpec> {
+    val specs = LinkedHashMap<String, ParameterTypeSpec>()
     for (m in PARAMETER_TYPE.findAll(text)) {
       if (Literals.inComment(text, m.range.first, "//", true, false, language == Language.GROOVY)) {
         continue
       }
       val type = parameterType(text, m.range.last) ?: continue
-      types.putIfAbsent(type.name, type.regex)
+      specs.putIfAbsent(type.name, ParameterTypeSpec(type.name, type.regex, null, type.preferForRegexMatch, type.useForSnippets))
     }
-    return types
+    return specs.values.toList()
   }
 
   /** The `@ParameterType(...)` annotation, [open] the offset of its opening parenthesis. */
@@ -66,6 +75,8 @@ class JvmAdapter private constructor(private val language: Language) : LanguageA
     val close = matchingParen(text, open) ?: return null
     var name: String? = null
     var regex: String? = null
+    var useForSnippets = true
+    var preferForRegexMatch = false
     for (argument in splitArguments(text.substring(open + 1, close))) {
       val trimmed = argument.trim()
       if (trimmed.isEmpty()) {
@@ -79,14 +90,26 @@ class JvmAdapter private constructor(private val language: Language) : LanguageA
         null,
         "value" -> regex = stringLiteral(value) ?: return null
         "name" -> name = stringLiteral(value) ?: return null
-        // preferForRegexMatch, useForSnippets, ... do not affect matching.
+        // These two do not affect matching, only snippet generation and priority; a value that
+        // is not a literal keeps the default.
+        "useForSnippets" -> useForSnippets = booleanLiteral(value) ?: useForSnippets
+        "preferForRegexMatch" ->
+            preferForRegexMatch = booleanLiteral(value) ?: preferForRegexMatch
         else -> {}
       }
     }
     val pattern = regex ?: return null
     val typeName = name ?: methodNameAfter(text, close + 1) ?: return null
-    return ParameterType(typeName, pattern)
+    return ParameterType(typeName, pattern, useForSnippets, preferForRegexMatch)
   }
+
+  /** The `true`/`false` literal, null for anything else (a constant, ...). */
+  private fun booleanLiteral(value: String): Boolean? =
+      when (value.trim()) {
+        "true" -> true
+        "false" -> false
+        else -> null
+      }
 
   /** The value of a string literal argument, null when it is not a literal (a constant, ...). */
   private fun stringLiteral(value: String): String? {
@@ -243,7 +266,12 @@ class JvmAdapter private constructor(private val language: Language) : LanguageA
   }
 
   /** A cucumber-jvm `@ParameterType` registration. */
-  private data class ParameterType(val name: String, val regex: String)
+  private data class ParameterType(
+      val name: String,
+      val regex: String,
+      val useForSnippets: Boolean = true,
+      val preferForRegexMatch: Boolean = false,
+  )
 
   private fun step(text: String, keyword: String, start: Int): StepDefinitionInfo? {
     var position = start
