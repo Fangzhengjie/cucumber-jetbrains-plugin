@@ -21,8 +21,8 @@ import com.intellij.psi.PsiManager
 import com.intellij.psi.util.CachedValue
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
-import io.github.fangzhengjie.cucumber.core.IgnoredPaths
 import io.github.fangzhengjie.cucumber.core.HookInfo
+import io.github.fangzhengjie.cucumber.core.IgnoredPaths
 import io.github.fangzhengjie.cucumber.core.Language
 import io.github.fangzhengjie.cucumber.core.ParameterTypeSpec
 import io.github.fangzhengjie.cucumber.core.StepDefinitionInfo
@@ -316,8 +316,7 @@ object StepIndex {
       parameterTypeSpecs = adapter.parseParameterTypeSpecs(text)
       hooks = adapter.parseHooks(text)
     }
-    val parsedFile =
-        ParsedFile(stamp, steps, parameterTypes, parameterTypeSpecs, hooks)
+    val parsedFile = ParsedFile(stamp, steps, parameterTypes, parameterTypeSpecs, hooks)
     parsed[file] = parsedFile
     return parsedFile
   }

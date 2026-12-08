@@ -2358,8 +2358,7 @@ object CoreTests {
         "custom type claims its span")
     equal(listOf("color"), Snippets.argumentNames(request), "custom type names its argument")
     // cucumber-js `useForSnippets` narrows the span the snippet argument comes from.
-    val ordinal =
-        ParameterTypeSpec("ordinal", "\\d+(?:st|nd|rd|th)", useForSnippets = "\\d+")
+    val ordinal = ParameterTypeSpec("ordinal", "\\d+(?:st|nd|rd|th)", useForSnippets = "\\d+")
     val ordinals = Snippets.request("when", "move 3 steps", false, false, listOf(ordinal))
     equal(
         listOf(
@@ -2378,12 +2377,8 @@ object CoreTests {
     val plain = ParameterTypeSpec("plain", "red")
     val preferential = ParameterTypeSpec("preferential", "red", preferForRegexMatch = true)
     val contested =
-        Snippets.request(
-            "given", "the button is red", false, false, listOf(plain, preferential))
-    equal(
-        listOf("preferential"),
-        Snippets.argumentNames(contested),
-        "preferForRegexMatch wins")
+        Snippets.request("given", "the button is red", false, false, listOf(plain, preferential))
+    equal(listOf("preferential"), Snippets.argumentNames(contested), "preferForRegexMatch wins")
     // An invalid regex is skipped instead of breaking snippet generation.
     equal(
         listOf(Snippets.Part(Snippets.PartType.TEXT, "the button is red")),
@@ -2420,7 +2415,8 @@ object CoreTests {
     equal("@a @b", js[1].tags, "js hook tags array")
     equal("", js[2].tags, "js hook without tags")
     val py =
-        PythonAdapter.parseHooks("@before('@tag')\ndef s():\n    pass\n\n@after\ndef t():\n    pass\n")
+        PythonAdapter.parseHooks(
+            "@before('@tag')\ndef s():\n    pass\n\n@after\ndef t():\n    pass\n")
     equal(2, py.size, "python hook count")
     equal("@tag", py[0].tags, "python hook tags")
     equal("", py[1].tags, "python hook without tags")
@@ -2436,10 +2432,7 @@ object CoreTests {
     check(
         HookInfo("Before", "@a and", 0).appliesTo(listOf("@a")),
         "invalid tags apply like the runtimes")
-    equal(
-        0,
-        JvmAdapter.JAVA.parse("@Before(\"@x\")\nfun s() {}\n").size,
-        "hooks are not steps")
+    equal(0, JvmAdapter.JAVA.parse("@Before(\"@x\")\nfun s() {}\n").size, "hooks are not steps")
   }
 
   private fun comments() {
@@ -2508,8 +2501,7 @@ object CoreTests {
     val goRune = Language.GO.adapter().snippet(request, goRuneFile, "steps.go")
     val goRuneResult = goRune.apply(goRuneFile)
     check(
-        !goRuneResult.contains("// Register in") &&
-            goRuneResult.contains("ctx.Step(`^the user"),
+        !goRuneResult.contains("// Register in") && goRuneResult.contains("ctx.Step(`^the user"),
         "Go snippet finds the initializer closing brace past a rune escape:\n$goRuneResult")
     val goFallback = Language.GO.adapter().snippet(request, "package steps\n", "steps.go")
     val goResult = goFallback.apply("package steps\n")
@@ -2627,8 +2619,7 @@ object CoreTests {
   private fun tableSupport() {
     // Table rows are step arguments, not steps of their own.
     val steps =
-        featureSteps(
-            Path.of("src/test/resources/testdata/multi-language/features/java.feature"))
+        featureSteps(Path.of("src/test/resources/testdata/multi-language/features/java.feature"))
     equal(6, steps.size, "data table feature step count")
     check(steps.none { it.text.startsWith("|") }, "table rows are not steps")
 
@@ -2656,7 +2647,8 @@ object CoreTests {
     for ((language, fileName, marker) in markers) {
       val file = SAMPLE_FILES.getValue(language)
       val result = language.adapter().snippet(request, file, fileName).apply(file)
-      check(result.contains(marker), "$language ($fileName) snippet misses the data table:\n$result")
+      check(
+          result.contains(marker), "$language ($fileName) snippet misses the data table:\n$result")
     }
     // Languages without a table binding still produce a snippet.
     for (language in
@@ -2670,16 +2662,13 @@ object CoreTests {
         "Feature: f\n  Scenario: s\n    Given a table\n      | a | b |\n      | 1 |\n    # comment\n      | 2 | 3 |\n    Then ok\n"
     val problems = GherkinSyntax.tableRowProblems(ragged)
     equal(1, problems.size, "ragged table problem count")
-    equal(
-        "| 1 |", ragged.substring(problems[0].start, problems[0].end).trim(), "row offsets")
+    equal("| 1 |", ragged.substring(problems[0].start, problems[0].end).trim(), "row offsets")
     check(
         problems[0].message.contains("1 cell(s)") && problems[0].message.contains("2"),
         "problem message: ${problems[0].message}")
-    val examples = "Feature: f\n  Scenario Outline: s\n    Given <a>\n    Examples:\n      | a | b |\n      | 1 |\n"
-    equal(
-        1,
-        GherkinSyntax.tableRowProblems(examples).size,
-        "Examples table mismatch reported")
+    val examples =
+        "Feature: f\n  Scenario Outline: s\n    Given <a>\n    Examples:\n      | a | b |\n      | 1 |\n"
+    equal(1, GherkinSyntax.tableRowProblems(examples).size, "Examples table mismatch reported")
     equal(
         emptyList<GherkinSyntax.TableProblem>(),
         GherkinSyntax.tableRowProblems(
