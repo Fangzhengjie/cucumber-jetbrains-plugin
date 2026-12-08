@@ -145,7 +145,7 @@ class CreateAllUndefinedStepsIntention : IntentionAction {
                       text,
                       step.hasAttachment(FeatureTokenTypes.DOC_STRING),
                       step.hasAttachment(FeatureTokenTypes.TABLE),
-                      index.customTypeSpecs))))
+                      index.customTypeSpecs)))
         }
       } else {
         for (definition in definitions) {
