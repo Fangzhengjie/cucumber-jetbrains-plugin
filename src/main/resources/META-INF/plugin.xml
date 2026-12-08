@@ -161,6 +161,13 @@
       <add-to-group group-id="ToolsMenu" anchor="last" />
     </action>
     <action
+        id="Cucumber.FindUnusedHooks"
+        class="io.github.fangzhengjie.cucumber.ide.FindUnusedHooksAction"
+        text="Find Unused Hooks"
+        description="List the Cucumber hooks whose tag expression selects no scenario">
+      <add-to-group group-id="ToolsMenu" anchor="last" />
+    </action>
+    <action
         id="Cucumber.DeleteUnusedStepDefinition"
         class="io.github.fangzhengjie.cucumber.ide.DeleteUnusedStepDefinitionAction"
         text="Delete Unused Step Definition"

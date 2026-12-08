@@ -1,5 +1,6 @@
 package io.github.fangzhengjie.cucumber.lang
 
+import io.github.fangzhengjie.cucumber.core.HookInfo
 import io.github.fangzhengjie.cucumber.core.Language
 import io.github.fangzhengjie.cucumber.core.LanguageAdapter
 import io.github.fangzhengjie.cucumber.core.Literals
@@ -19,10 +20,40 @@ object PythonAdapter : LanguageAdapter {
       Regex("""@\s*(?:[A-Za-z_]\w*\.)*(given|when|then|step|Given|When|Then|Step)\s*\(\s*""")
   private val PARSER = Regex("""(?:[A-Za-z_]\w*\.)?(parse|cfparse|re|string)\s*\(\s*""")
   private val STEP_MATCHER = Regex("""(?:use_step_matcher|step_matcher)\s*\(\s*['"](\w+)['"]""")
+  private val HOOK = Regex("""@\s*(?:[A-Za-z_]\w*\.)*(before|after)\b\s*\(?""")
 
   override fun language(): Language = Language.PYTHON
 
-  override fun mayContainSteps(text: CharSequence): Boolean = DECORATOR.containsMatchIn(text)
+  override fun mayContainSteps(text: CharSequence): Boolean =
+      DECORATOR.containsMatchIn(text) || HOOK.containsMatchIn(text)
+
+  /** behave's `@before('@tag')` / `@after` decorators; the tag expression selects scenarios. */
+  override fun parseHooks(text: String): List<HookInfo> {
+    val hooks = ArrayList<HookInfo>()
+    for (m in HOOK.findAll(text)) {
+      if (Literals.inComment(text, m.range.first, "#", false, false, false)) {
+        continue
+      }
+      val keyword = m.groupValues[1]
+      var i = m.range.last + 1
+      while (i < text.length && text[i].isWhitespace()) {
+        i++
+      }
+      val literal =
+          if (i < text.length && (text[i] == '"' || text[i] == '\'')) {
+            Literals.python(text, i)
+          } else {
+            null
+          }
+      hooks.add(
+          if (literal != null) {
+            HookInfo(keyword, literal.value, literal.start, literal.end)
+          } else {
+            HookInfo(keyword, "", m.range.last)
+          })
+    }
+    return hooks
+  }
 
   private fun isPytestBdd(text: String): Boolean = text.contains("pytest_bdd")
 

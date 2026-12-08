@@ -22,6 +22,7 @@ import com.intellij.psi.util.CachedValue
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
 import io.github.fangzhengjie.cucumber.core.IgnoredPaths
+import io.github.fangzhengjie.cucumber.core.HookInfo
 import io.github.fangzhengjie.cucumber.core.Language
 import io.github.fangzhengjie.cucumber.core.ParameterTypeSpec
 import io.github.fangzhengjie.cucumber.core.StepDefinitionInfo
@@ -58,11 +59,16 @@ object StepIndex {
       get() = target(file, info)
   }
 
+  /** A hook registration: its file and what it registers. */
+  data class Hook(val file: PsiFile, val info: HookInfo)
+
   data class Index(
       val files: List<FileSteps>,
       val definitions: List<Definition>,
       /** The project's custom parameter types, with their snippet-generation properties. */
       val customTypeSpecs: List<ParameterTypeSpec> = emptyList(),
+      /** The project's hooks, in file order. */
+      val hooks: List<Hook> = emptyList(),
   ) {
 
     internal fun contains(file: PsiFile): Boolean = files.any { entry -> entry.file == file }
@@ -89,6 +95,7 @@ object StepIndex {
       val steps: List<StepDefinitionInfo>,
       val parameterTypes: Map<String, String>,
       val parameterTypeSpecs: List<ParameterTypeSpec> = emptyList(),
+      val hooks: List<HookInfo> = emptyList(),
   )
 
   private val INDEX: Key<CachedValue<Index>> = Key.create("cucumber.jetbrains.plugin.index")
@@ -243,12 +250,19 @@ object StepIndex {
     }
     val files = ArrayList<FileSteps>()
     val definitions = ArrayList<Definition>()
+    val hooks = ArrayList<Hook>()
     for ((candidate, parsedFile) in candidates.zip(perFile)) {
       val steps = parsedFile.steps
-      val psiFile = (if (steps.isEmpty()) null else psiManager.findFile(candidate.file)) ?: continue
-      files.add(FileSteps(psiFile, steps))
+      val wanted = steps.isNotEmpty() || parsedFile.hooks.isNotEmpty()
+      val psiFile = (if (wanted) psiManager.findFile(candidate.file) else null) ?: continue
+      if (steps.isNotEmpty()) {
+        files.add(FileSteps(psiFile, steps))
+      }
       for (step in steps) {
         definitions.add(Definition(psiFile, step.withCustomTypes(customTypes)))
+      }
+      for (hook in parsedFile.hooks) {
+        hooks.add(Hook(psiFile, hook))
       }
     }
     lastScan =
@@ -259,7 +273,8 @@ object StepIndex {
             counts[2],
             filter != null,
             (System.nanoTime() - start) / 1_000_000)
-    return Index(files.toList(), definitions.toList(), customTypeSpecs.values.toList())
+    return Index(
+        files.toList(), definitions.toList(), customTypeSpecs.values.toList(), hooks.toList())
   }
 
   /**
@@ -293,13 +308,16 @@ object StepIndex {
     var steps: List<StepDefinitionInfo> = emptyList()
     var parameterTypes: Map<String, String> = emptyMap()
     var parameterTypeSpecs: List<ParameterTypeSpec> = emptyList()
+    var hooks: List<HookInfo> = emptyList()
     val adapter = candidate.language.adapter()
     if (adapter.mayContainSteps(text)) {
       steps = adapter.parse(text).toList()
       parameterTypes = adapter.parseParameterTypes(text)
       parameterTypeSpecs = adapter.parseParameterTypeSpecs(text)
+      hooks = adapter.parseHooks(text)
     }
-    val parsedFile = ParsedFile(stamp, steps, parameterTypes, parameterTypeSpecs)
+    val parsedFile =
+        ParsedFile(stamp, steps, parameterTypes, parameterTypeSpecs, hooks)
     parsed[file] = parsedFile
     return parsedFile
   }
