@@ -17,8 +17,8 @@ class FeatureLexerTest {
     lexer.start(text, 0, text.length, lexer.startState)
     val tokens = ArrayList<Pair<IElementType, String>>()
     var guard = 0
-    while (lexer.tokenType != null && guard++ < 4096) {
-      val type = lexer.tokenType
+    while (guard++ < 4096) {
+      val type = lexer.tokenType ?: break
       tokens.add(type to text.substring(lexer.tokenStart, lexer.tokenEnd))
       lexer.advance()
     }
