@@ -17,5 +17,11 @@ public class Steps {
     @Then("/the java total is (\\d+)/")
     public void total(String total) {}
 
+    @Given("the java departments are stored in the database")
+    public void departments(io.cucumber.datatable.DataTable table) {}
+
+    @Then("the java department count is {int}")
+    public void departmentCount(int count) {}
+
     // @Given("the java commented step")
 }

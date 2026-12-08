@@ -64,6 +64,7 @@ object CoreTests {
     gherkinDialects()
     editorFormatterAndOutline(args)
     outlineParsing()
+    tableSupport()
     outlineProblems()
     tagParsing()
     stepArguments()
@@ -1792,7 +1793,7 @@ object CoreTests {
             "Steps.cs" to "8-9 11-12 14-15 17-18 20-21 23-24 26-27",
             "steps.go" to "6 7 8 9",
             "steps.groovy" to "3 4 5",
-            "Steps.java" to "8-9 11-12 14-15 17-18",
+            "Steps.java" to "8-9 11-12 14-15 17-18 20-21 23-24",
             "Steps.kt" to "6-7 10 11",
             "steps.rb" to "1-2 4-5 7-8 10-11",
             "steps.rs" to "6-7 9-10 12-13 15-16 18-19 21-22 24-25",
@@ -2619,6 +2620,50 @@ object CoreTests {
         resolved,
         featureSteps.size,
         definitions.size)
+  }
+
+  // feature: data tables ---------------------------------------------------------
+
+  private fun tableSupport() {
+    // Table rows are step arguments, not steps of their own.
+    val steps =
+        featureSteps(
+            Path.of("src/test/resources/testdata/multi-language/features/java.feature"))
+    equal(6, steps.size, "data table feature step count")
+    check(steps.none { it.text.startsWith("|") }, "table rows are not steps")
+
+    // The formatter aligns data table columns and stays idempotent.
+    val formatted =
+        GherkinFormatter.format(
+            "Feature: f\n  Scenario: s\n    Given a table\n      |id|name|\n      |1|Root|\n")
+    equal(
+        "Feature: f\n  Scenario: s\n    Given a table\n      | id | name |\n      | 1  | Root |\n",
+        formatted,
+        "formatter aligns data table")
+    equal(formatted, GherkinFormatter.format(formatted), "table formatting is idempotent")
+
+    // Snippets for a step with a data table carry the table parameter.
+    val request = Snippets.request("Given", "the departments are stored", false, true)
+    val markers =
+        listOf(
+            Triple(Language.JAVA, "steps.java", "io.cucumber.datatable.DataTable"),
+            Triple(Language.KOTLIN, "steps.kt", "io.cucumber.datatable.DataTable"),
+            Triple(Language.JAVASCRIPT, "steps.js", "dataTable"),
+            Triple(Language.JAVASCRIPT, "steps.ts", "dataTable: DataTable"),
+            Triple(Language.GO, "steps.go", "godog.Table"),
+            Triple(Language.CPP, "steps.cpp", "dataTable"),
+            Triple(Language.CSHARP, "steps.cs", "DataTable"))
+    for ((language, fileName, marker) in markers) {
+      val file = SAMPLE_FILES.getValue(language)
+      val result = language.adapter().snippet(request, file, fileName).apply(file)
+      check(result.contains(marker), "$language ($fileName) snippet misses the data table:\n$result")
+    }
+    // Languages without a table binding still produce a snippet.
+    for (language in
+        listOf(Language.PYTHON, Language.RUBY, Language.RUST, Language.SCALA, Language.GROOVY)) {
+      val file = SAMPLE_FILES.getValue(language)
+      language.adapter().snippet(request, file, "steps." + language.extensions()[0]).apply(file)
+    }
   }
 
   private fun featureSteps(file: Path): List<FeatureStep> {
