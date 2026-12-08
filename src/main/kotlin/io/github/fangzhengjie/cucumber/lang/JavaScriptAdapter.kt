@@ -54,6 +54,7 @@ object JavaScriptAdapter : LanguageAdapter {
     var name: String? = null
     var regex: String? = null
     var depth = 0
+    var parens = 0
     var i = brace + 1
     while (i < close) {
       val c = text[i]
@@ -76,6 +77,18 @@ object JavaScriptAdapter : LanguageAdapter {
         i++
         continue
       }
+      // Parentheses nest too: a typed transformer parameter
+      // (transformer(name: string): Subject) must not read as a top-level property.
+      if (c == '(') {
+        parens++
+        i++
+        continue
+      }
+      if (c == ')') {
+        parens--
+        i++
+        continue
+      }
       if (!Character.isJavaIdentifierStart(c)) {
         i++
         continue
@@ -88,7 +101,7 @@ object JavaScriptAdapter : LanguageAdapter {
       while (j < close && text[j].isWhitespace()) {
         j++
       }
-      if (j < close && text[j] == ':' && depth == 0) {
+      if (j < close && text[j] == ':' && depth == 0 && parens == 0) {
         val key = text.substring(start, i)
         j++
         while (j < close && text[j].isWhitespace()) {
