@@ -15,7 +15,8 @@ and usage reports. Kotlin on the IntelliJ Platform plugin toolchain
 | Task | Command |
 | --- | --- |
 | IDE-free core tests (fast, no IntelliJ SDK) | `sh scripts/run-core-tests.sh` |
-| Full build + checks | `./gradlew build` (Windows: `build.ps1`) |
+| Full build + checks | `./gradlew build` |
+| Packaging wrapper | Windows: `build.ps1`; macOS/Linux: `sh build.sh` (`-install` copies into the IDE plugin directory) |
 | Core tests via Gradle | `./gradlew coreTests` |
 | Windows argument-quoting test | `./gradlew windowsArgsTest` |
 | Format | `./gradlew spotlessApply` (`check` runs `spotlessCheck`) |
@@ -60,6 +61,8 @@ CI has two checks, both required: **Core logic tests (IDE-free)** runs
   `src/test/resources/**` or the generated `GherkinDialectData.kt`.
 - New behaviour in `core/` gets a case in `CoreTests`; run
   `sh scripts/run-core-tests.sh` before pushing and report the check count.
+- `build.ps1` and `build.sh` wrap the same Gradle invocation and install layout;
+  keep their flags and IDE-search behaviour in sync when changing either.
 
 ## Pitfalls
 
