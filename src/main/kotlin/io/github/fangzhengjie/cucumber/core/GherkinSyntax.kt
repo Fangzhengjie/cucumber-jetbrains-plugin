@@ -110,8 +110,8 @@ object GherkinSyntax {
   data class TableProblem(val start: Int, val end: Int, val message: String)
 
   /**
-   * Problems for every data table (step tables and Examples tables) whose rows do not have the
-   * same cell count as the table's first row. Offsets are character offsets into [text].
+   * Problems for every data table (step tables and Examples tables) whose rows do not have the same
+   * cell count as the table's first row. Offsets are character offsets into [text].
    */
   @JvmStatic
   fun tableRowProblems(text: String): List<TableProblem> {

@@ -22,10 +22,7 @@ class FeatureTableInspection : LocalInspectionTool() {
           for (problem in GherkinSyntax.tableRowProblems(file.text)) {
             val (element, range) = FeatureOutlines.anchor(file, problem.start, problem.end)
             holder.registerProblem(
-                element,
-                problem.message,
-                ProblemHighlightType.GENERIC_ERROR_OR_WARNING,
-                range)
+                element, problem.message, ProblemHighlightType.GENERIC_ERROR_OR_WARNING, range)
           }
         }
       }

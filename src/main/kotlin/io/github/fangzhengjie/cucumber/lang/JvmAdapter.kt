@@ -1,11 +1,11 @@
 package io.github.fangzhengjie.cucumber.lang
 
-import io.github.fangzhengjie.cucumber.core.Language
 import io.github.fangzhengjie.cucumber.core.HookInfo
+import io.github.fangzhengjie.cucumber.core.Language
 import io.github.fangzhengjie.cucumber.core.LanguageAdapter
 import io.github.fangzhengjie.cucumber.core.Literals
-import io.github.fangzhengjie.cucumber.core.PatternKind
 import io.github.fangzhengjie.cucumber.core.ParameterTypeSpec
+import io.github.fangzhengjie.cucumber.core.PatternKind
 import io.github.fangzhengjie.cucumber.core.Patterns
 import io.github.fangzhengjie.cucumber.core.Snippets
 import io.github.fangzhengjie.cucumber.core.StepDefinitionInfo
@@ -67,7 +67,10 @@ class JvmAdapter private constructor(private val language: Language) : LanguageA
         continue
       }
       val type = parameterType(text, m.range.last) ?: continue
-      specs.putIfAbsent(type.name, ParameterTypeSpec(type.name, type.regex, null, type.preferForRegexMatch, type.useForSnippets))
+      specs.putIfAbsent(
+          type.name,
+          ParameterTypeSpec(
+              type.name, type.regex, null, type.preferForRegexMatch, type.useForSnippets))
     }
     return specs.values.toList()
   }
@@ -95,8 +98,7 @@ class JvmAdapter private constructor(private val language: Language) : LanguageA
         // These two do not affect matching, only snippet generation and priority; a value that
         // is not a literal keeps the default.
         "useForSnippets" -> useForSnippets = booleanLiteral(value) ?: useForSnippets
-        "preferForRegexMatch" ->
-            preferForRegexMatch = booleanLiteral(value) ?: preferForRegexMatch
+        "preferForRegexMatch" -> preferForRegexMatch = booleanLiteral(value) ?: preferForRegexMatch
         else -> {}
       }
     }
@@ -113,8 +115,7 @@ class JvmAdapter private constructor(private val language: Language) : LanguageA
         else -> null
       }
 
-  private val HOOK =
-      Regex("""@\s*(?:[A-Za-z_]\w*\.)*(BeforeAll|AfterAll|Before|After)\b\s*\(?""")
+  private val HOOK = Regex("""@\s*(?:[A-Za-z_]\w*\.)*(BeforeAll|AfterAll|Before|After)\b\s*\(?""")
 
   /** `@Before("@tag")`, `@Before({"@a", "@b"})`, ...: the tag expression selects the scenarios. */
   override fun parseHooks(text: String): List<HookInfo> {
