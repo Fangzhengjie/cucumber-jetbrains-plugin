@@ -41,6 +41,8 @@ dependencies {
   }
   // The IDE provides the Kotlin stdlib to the plugin; CoreTests runs outside the IDE.
   testImplementation(kotlin("stdlib"))
+  // JUnit 5 for the IDE-layer unit tests under src/test/kotlin.
+  testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
 }
 
 java {
@@ -131,7 +133,8 @@ spotless {
 }
 
 tasks {
-  // There are no JUnit tests; CoreTests is a plain main class.
-  test { enabled = false }
+  // CoreTests stays a plain main class run by scripts/run-core-tests.sh; the gradle test task
+  // runs the JUnit 5 IDE-layer tests (FeatureLexerTest and friends).
+  test { useJUnitPlatform() }
   check { dependsOn(coreTests, windowsArgsTest) }
 }

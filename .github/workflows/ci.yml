@@ -65,6 +65,9 @@ jobs:
       - name: Build the plugin zip
         run: ./gradlew --no-daemon buildPlugin -PplatformLocalPath="$HOME/ide"
 
+      - name: Run the IDE-layer unit tests
+        run: ./gradlew --no-daemon test -PplatformLocalPath="$HOME/ide"
+
       - uses: actions/upload-artifact@v4
         with:
           name: plugin-zip
