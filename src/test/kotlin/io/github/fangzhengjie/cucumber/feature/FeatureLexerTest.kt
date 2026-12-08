@@ -23,7 +23,7 @@ class FeatureLexerTest {
         break
       }
       tokens.add(type to text.substring(lexer.tokenStart, lexer.tokenEnd))
-    } while (lexer.advanceLex() && guard++ < 4096)
+    } while (lexer.advance() && guard++ < 4096)
     return tokens
   }
 
