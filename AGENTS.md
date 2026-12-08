@@ -80,6 +80,9 @@ CI has two checks, both required: **Core logic tests (IDE-free)** runs
 - Tool-window scan results live in the platform's `CachedValuesManager` with explicit
   dependencies, so invalidation and disposal are the platform's job; do not replace
   them with a hand-rolled cache.
+- IDE-layer unit tests live in `src/test/kotlin` and run through `./gradlew test`
+  (JUnit 5); CI runs them in the build-plugin job. Prefer fixture-free tests there —
+  platform fixtures need a full IDE download, which local networks here block.
 - Adapters gate parsing with `mayContainSteps`; when adding a new kind of
   declaration (steps already there, hooks added recently), update the gate too or
   files containing only those declarations are never parsed.
