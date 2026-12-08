@@ -11,6 +11,7 @@ import io.github.fangzhengjie.cucumber.core.IgnoredPaths
 import io.github.fangzhengjie.cucumber.core.Language
 import io.github.fangzhengjie.cucumber.core.Literals
 import io.github.fangzhengjie.cucumber.core.Outlines
+import io.github.fangzhengjie.cucumber.core.ParameterTypeSpec
 import io.github.fangzhengjie.cucumber.core.PatternKind
 import io.github.fangzhengjie.cucumber.core.Patterns
 import io.github.fangzhengjie.cucumber.core.RunResults
@@ -50,6 +51,7 @@ object SelfTest {
     coreParserEdges()
     comments()
     snippetsRoundTrip()
+    customTypeSnippets()
     stepTextTemplates(args)
     ctrlHoverLiteralRanges()
     stepWordsCoverAdapters(args)
@@ -2338,6 +2340,57 @@ object SelfTest {
         listOf("value", "arg1"),
         Patterns.parameterNames(PatternKind.REGEX, "(?P<value>\\w+) (\\d+)(?:x)"),
         "regex parameter names")
+  }
+
+  private fun customTypeSnippets() {
+    val color = ParameterTypeSpec("color", "red|green|blue")
+    val request = Snippets.request("given", "the button is red", false, false, listOf(color))
+    equal(
+        listOf(
+            Snippets.Part(Snippets.PartType.TEXT, "the button is "),
+            Snippets.Part(Snippets.PartType.CUSTOM, "red", "color")),
+        request.parts,
+        "custom type claims its span")
+    equal(listOf("color"), Snippets.argumentNames(request), "custom type names its argument")
+    // cucumber-js `useForSnippets` narrows the span the snippet argument comes from.
+    val ordinal =
+        ParameterTypeSpec("ordinal", "\\d+(?:st|nd|rd|th)", useForSnippets = "\\d+")
+    val ordinals = Snippets.request("when", "move 3 steps", false, false, listOf(ordinal))
+    equal(
+        listOf(
+            Snippets.Part(Snippets.PartType.TEXT, "move "),
+            Snippets.Part(Snippets.PartType.CUSTOM, "3", "ordinal"),
+            Snippets.Part(Snippets.PartType.TEXT, " steps")),
+        ordinals.parts,
+        "useForSnippets narrows the span")
+    // cucumber-jvm `useForSnippets = false` opts the type out of snippet generation.
+    val optedOut = ParameterTypeSpec("color", "red|green|blue", useInSnippets = false)
+    equal(
+        listOf(Snippets.Part(Snippets.PartType.TEXT, "the button is red")),
+        Snippets.request("given", "the button is red", false, false, listOf(optedOut)).parts,
+        "useForSnippets false opts out")
+    // Two types with the same regex: the preferential one wins the span.
+    val plain = ParameterTypeSpec("plain", "red")
+    val preferential = ParameterTypeSpec("preferential", "red", preferForRegexMatch = true)
+    val contested =
+        Snippets.request(
+            "given", "the button is red", false, false, listOf(plain, preferential))
+    equal(
+        listOf("preferential"),
+        Snippets.argumentNames(contested),
+        "preferForRegexMatch wins")
+    // An invalid regex is skipped instead of breaking snippet generation.
+    equal(
+        listOf(Snippets.Part(Snippets.PartType.TEXT, "the button is red")),
+        Snippets.request(
+                "given", "the button is red", false, false, listOf(ParameterTypeSpec("bad", "(")))
+            .parts,
+        "invalid regex skipped")
+    // Without custom types the heuristic parts stay as they were.
+    equal(
+        listOf(Snippets.Part(Snippets.PartType.TEXT, "the button is red")),
+        Snippets.request("given", "the button is red", false, false).parts,
+        "no custom types unchanged")
   }
 
   private fun comments() {

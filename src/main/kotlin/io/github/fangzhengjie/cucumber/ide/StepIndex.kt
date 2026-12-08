@@ -23,6 +23,7 @@ import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
 import io.github.fangzhengjie.cucumber.core.IgnoredPaths
 import io.github.fangzhengjie.cucumber.core.Language
+import io.github.fangzhengjie.cucumber.core.ParameterTypeSpec
 import io.github.fangzhengjie.cucumber.core.StepDefinitionInfo
 import io.github.fangzhengjie.cucumber.feature.FeatureOutlines
 import io.github.fangzhengjie.cucumber.feature.FeatureStep
@@ -57,7 +58,12 @@ object StepIndex {
       get() = target(file, info)
   }
 
-  data class Index(val files: List<FileSteps>, val definitions: List<Definition>) {
+  data class Index(
+      val files: List<FileSteps>,
+      val definitions: List<Definition>,
+      /** The project's custom parameter types, with their snippet-generation properties. */
+      val customTypeSpecs: List<ParameterTypeSpec> = emptyList(),
+  ) {
 
     internal fun contains(file: PsiFile): Boolean = files.any { entry -> entry.file == file }
 
@@ -82,6 +88,7 @@ object StepIndex {
       val stamp: Long,
       val steps: List<StepDefinitionInfo>,
       val parameterTypes: Map<String, String>,
+      val parameterTypeSpecs: List<ParameterTypeSpec> = emptyList(),
   )
 
   private val INDEX: Key<CachedValue<Index>> = Key.create("cucumber.jetbrains.plugin.index")
@@ -223,11 +230,15 @@ object StepIndex {
     // registers a name wins, as cucumber-jvm rejects duplicates anyway).
     val perFile = ArrayList<ParsedFile>(candidates.size)
     val customTypes = LinkedHashMap<String, String>()
+    val customTypeSpecs = LinkedHashMap<String, ParameterTypeSpec>()
     for (candidate in candidates) {
       val parsedFile = steps(candidate, parsed, filter, counts)
       perFile.add(parsedFile)
       for ((name, regex) in parsedFile.parameterTypes) {
         customTypes.putIfAbsent(name, regex)
+      }
+      for (spec in parsedFile.parameterTypeSpecs) {
+        customTypeSpecs.putIfAbsent(spec.name, spec)
       }
     }
     val files = ArrayList<FileSteps>()
@@ -248,7 +259,7 @@ object StepIndex {
             counts[2],
             filter != null,
             (System.nanoTime() - start) / 1_000_000)
-    return Index(files.toList(), definitions.toList())
+    return Index(files.toList(), definitions.toList(), customTypeSpecs.values.toList())
   }
 
   /**
@@ -281,12 +292,14 @@ object StepIndex {
     val text = text(file, document) ?: return NO_STEPS // unreadable now: try again next time
     var steps: List<StepDefinitionInfo> = emptyList()
     var parameterTypes: Map<String, String> = emptyMap()
+    var parameterTypeSpecs: List<ParameterTypeSpec> = emptyList()
     val adapter = candidate.language.adapter()
     if (adapter.mayContainSteps(text)) {
       steps = adapter.parse(text).toList()
       parameterTypes = adapter.parseParameterTypes(text)
+      parameterTypeSpecs = adapter.parseParameterTypeSpecs(text)
     }
-    val parsedFile = ParsedFile(stamp, steps, parameterTypes)
+    val parsedFile = ParsedFile(stamp, steps, parameterTypes, parameterTypeSpecs)
     parsed[file] = parsedFile
     return parsedFile
   }

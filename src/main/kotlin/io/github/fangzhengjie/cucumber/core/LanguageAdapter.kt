@@ -19,6 +19,14 @@ interface LanguageAdapter {
   fun parseParameterTypes(text: String): Map<String, String> = emptyMap()
 
   /**
+   * The same types with the properties that affect snippet generation and matching priority
+   * ([ParameterTypeSpec]); adapters that cannot see those properties fall back to
+   * [parseParameterTypes].
+   */
+  fun parseParameterTypeSpecs(text: String): List<ParameterTypeSpec> =
+      parseParameterTypes(text).map { (name, regex) -> ParameterTypeSpec(name, regex) }
+
+  /**
    * A step definition for `request`, and where to insert it into a file with `fileText` named
    * `fileName`.
    */
