@@ -49,7 +49,7 @@ jobs:
         run: sh scripts/run-core-tests.sh
 
       - name: Build plugin zip
-        run: ./gradlew --no-daemon buildPlugin -PplatformLocalPath="$IDE_HOME"
+        run: ./gradlew --no-daemon buildPlugin test -PplatformLocalPath="$IDE_HOME"
 
       - name: Upload to JetBrains Marketplace
         env:
