@@ -43,6 +43,8 @@ dependencies {
   testImplementation(kotlin("stdlib"))
   // JUnit 5 for the IDE-layer unit tests under src/test/kotlin.
   testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
+  // Gradle 9 no longer injects the JUnit Platform launcher itself.
+  testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.11.4")
 }
 
 java {
