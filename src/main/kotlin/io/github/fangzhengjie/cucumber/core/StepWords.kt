@@ -5,7 +5,7 @@ package io.github.fangzhengjie.cucumber.core
  *
  * Every adapter's [LanguageAdapter.mayContainSteps] needs one of these as a whole word (an
  * identifier-like token, see [tokens]), so a word index (the IDE's IdIndex) can rule out files
- * without reading them. Keep this in sync with the adapters' definition patterns: SelfTest checks
+ * without reading them. Keep this in sync with the adapters' definition patterns: CoreTests checks
  * that whenever an adapter's pre-check accepts a text, the text contains one of these words.
  */
 object StepWords {
