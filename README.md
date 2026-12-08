@@ -176,12 +176,22 @@ the core tests also run without Gradle and without an IDE:
 sh scripts/run-core-tests.sh
 ```
 
-`build.ps1` wraps the same build and can install the result:
+`build.ps1` (Windows) and `build.sh` (macOS and Linux) wrap the same build and can install
+the result:
 
 ```powershell
 ./build.ps1 -Project C:\src\my-service        # build + CoreTests, also checking that project
 ./build.ps1 -Install -IdeHome "$env:LOCALAPPDATA\Programs\IntelliJ IDEA"   # install (IDE must be closed)
 ```
+
+```sh
+sh build.sh -project ~/src/my-service                        # build + CoreTests, also checking that project
+sh build.sh -install -ide-home "/Applications/IntelliJ IDEA.app"   # install (IDE must be closed)
+```
+
+`-install` unpacks the zip and copies it into the IDE plugin directory (`~/Library/Application
+Support/JetBrains/<id>/plugins` on macOS, `~/.local/share/JetBrains/<id>/plugins` on Linux);
+without `-ide-home` it searches for an installed JetBrains IDE.
 
 Repositories default to Maven Central, the Gradle Plugin Portal and JetBrains. Behind a corporate
 mirror, override `repositoryMaven`, `repositoryGradlePlugins`, `repositoryIntellij` and
