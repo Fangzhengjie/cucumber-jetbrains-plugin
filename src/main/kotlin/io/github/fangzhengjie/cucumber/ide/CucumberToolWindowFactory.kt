@@ -96,8 +96,6 @@ class CucumberToolWindowFactory : ToolWindowFactory, DumbAware {
 
   companion object {
     // Keywords are classified by GherkinSyntax in the dialect of the # language: header.
-    private val TAGS = Regex("""^\s*(@\S+(\s+@\S+)*)\s*$""")
-    private val OUTLINE_PARAM = Regex("<[^<>]+>")
 
     const val TOOL_WINDOW_ID = "Cucumber"
     private val PANEL: Key<CucumberPanel> = Key.create("cucumber.jetbrains.plugin.panel")
@@ -114,6 +112,7 @@ class CucumberToolWindowFactory : ToolWindowFactory, DumbAware {
     }
   }
 
+  }
 
 internal class SimpleAction(
     text: String,

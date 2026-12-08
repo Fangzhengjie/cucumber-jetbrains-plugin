@@ -555,6 +555,10 @@ internal class CucumberPanel(internal val project: Project, internal val disposa
     internal val LOG =
         com.intellij.openapi.diagnostic.Logger.getInstance(CucumberPanel::class.java)
 
+    // Keywords are classified by GherkinSyntax in the dialect of the # language: header.
+    internal val TAGS = Regex("""^\s*(@\S+(\s+@\S+)*)\s*$""")
+    internal val OUTLINE_PARAM = Regex("<[^<>]+>")
+
     internal fun readText(file: VirtualFile): String {
       val document = FileDocumentManager.getInstance().getCachedDocument(file)
       if (document != null) {

@@ -97,7 +97,7 @@ internal fun CucumberPanel.run(target: RunTarget?) {
     if (e is ControlFlowException) {
       throw e
     }
-    LOG.warn("Cannot run ${target?.name ?: "all features"}", e)
+    CucumberPanel.LOG.warn("Cannot run ${target?.name ?: "all features"}", e)
     CucumberLauncher.notifyFailure(project, e.message ?: e.toString())
   }
 }
@@ -128,7 +128,7 @@ internal fun CucumberPanel.editorTarget(): RunTarget? {
   val editor =
       project.getService(FileEditorManager::class.java).selectedTextEditor ?: return null
   val file = FileDocumentManager.getInstance().getFile(editor.document) ?: return null
-  if (!isFeature(file)) {
+  if (!CucumberPanel.isFeature(file)) {
     return null
   }
   val feature = features.firstOrNull { it.file == file }
@@ -142,7 +142,7 @@ internal fun CucumberPanel.editorTarget(): RunTarget? {
 }
 
 /** Runs the feature (line 0) or the scenario at a 1-based line, e.g. from the editor gutter. */
-fun runAt(file: VirtualFile, line: Int) {
+internal fun CucumberPanel.runAt(file: VirtualFile, line: Int) {
   val feature = features.firstOrNull { it.file == file }
   var name = feature?.title ?: file.name
   if (feature != null && line > 0) {
