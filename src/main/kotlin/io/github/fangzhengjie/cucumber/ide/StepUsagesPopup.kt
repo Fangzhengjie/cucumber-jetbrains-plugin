@@ -28,11 +28,11 @@ object StepUsagesPopup {
       title: String,
       editor: Editor?,
       where: RelativePoint?,
+      emptyMessage: String = "No feature step uses this step definition",
   ) {
     if (usages.isEmpty()) {
       if (editor != null) {
-        HintManager.getInstance()
-            .showInformationHint(editor, "No feature step uses this step definition")
+        HintManager.getInstance().showInformationHint(editor, emptyMessage)
       }
       return
     }
