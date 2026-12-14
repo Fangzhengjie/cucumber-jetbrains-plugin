@@ -81,7 +81,14 @@ private constructor(
      * A filter for files of `languages`, or null when the word index can't be used (dumb mode, or
      * disabled with [FULL_SCAN_PROPERTY]): then every candidate must be read.
      */
-    fun create(project: Project, languages: Collection<Language>): StepWordFilter? {
+    fun create(project: Project, languages: Collection<Language>): StepWordFilter? =
+        forWords(project, StepWords.of(languages))
+
+    /**
+     * A filter ruling out files that contain none of `words` outside comments, or null when the
+     * word index can't be used (see [create]).
+     */
+    fun forWords(project: Project, words: Collection<String>): StepWordFilter? {
       if (java.lang.Boolean.getBoolean(FULL_SCAN_PROPERTY) || DumbService.isDumb(project)) {
         return null
       }
@@ -92,7 +99,7 @@ private constructor(
           else OUTSIDE_COMMENTS
       val files = HashSet<VirtualFile>()
       try {
-        for (word in StepWords.of(languages)) {
+        for (word in words) {
           ProgressManager.checkCanceled()
           files.addAll(cache.getVirtualFilesWithWord(word, context, scope, true))
         }
