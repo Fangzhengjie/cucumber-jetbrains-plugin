@@ -159,8 +159,12 @@ object StepTextTemplates {
         word.add(literal(expression[i + 1].toString()))
         i += 2
       } else if (c == '{' && expression.indexOf('}', i) > 0) {
+        // A parameter bounds an alternation, like whitespace: `{int}st/nd` alternates the suffix.
         val close = expression.indexOf('}', i)
-        word.addAll(expressionParameter(expression.substring(i + 1, close).trim()))
+        if (!flush()) {
+          return null
+        }
+        pieces.addAll(expressionParameter(expression.substring(i + 1, close).trim()))
         i = close + 1
       } else if (c == '(' && expression.indexOf(')', i) > 0) {
         val close = expression.indexOf(')', i)
