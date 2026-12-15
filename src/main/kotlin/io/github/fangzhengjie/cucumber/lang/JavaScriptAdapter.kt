@@ -138,11 +138,12 @@ object JavaScriptAdapter : LanguageAdapter {
     return ParameterTypeSpec(typeName, pattern, useForSnippets, preferForRegexMatch)
   }
 
-  private val HOOK = Regex("""\b(BeforeAll|AfterAll|AfterSteps|Before|After)\s*\(""")
+  private val HOOK = Regex("""\b(BeforeAll|AfterAll|BeforeStep|AfterStep|Before|After)\s*\(""")
 
   /**
    * cucumber-js hooks: `Before(fn)`, `Before({ tags: '@smoke' }, fn)`, `After({ tags: ['@a', '@b']
-   * }, fn)`, ...; the tag expression selects the scenarios the hook runs for.
+   * }, fn)`, `BeforeStep({ tags: '@x' }, fn)`, ...; the tag expression selects the scenarios the
+   * hook runs for.
    */
   override fun parseHooks(text: String): List<HookInfo> {
     val hooks = ArrayList<HookInfo>()

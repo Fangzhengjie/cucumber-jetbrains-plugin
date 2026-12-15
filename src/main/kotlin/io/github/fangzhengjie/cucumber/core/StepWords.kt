@@ -10,20 +10,25 @@ package io.github.fangzhengjie.cucumber.core
  */
 object StepWords {
 
+  /** Hook names: a file that only declares hooks must still be read (`parseHooks`). */
+  private val HOOKS = setOf("Before", "After", "BeforeStep", "AfterStep", "BeforeAll", "AfterAll")
+
   // "ParameterType": a file that only registers cucumber-jvm parameter types holds no step
   // definition but must still be read (JvmAdapter.parseParameterTypes).
-  private val JVM = setOf("Given", "When", "Then", "And", "But", "Step", "ParameterType")
+  private val JVM = setOf("Given", "When", "Then", "And", "But", "Step", "ParameterType") + HOOKS
 
   @JvmStatic
   fun of(language: Language): Set<String> =
       when (language) {
         Language.RUST -> setOf("given", "when", "then")
         Language.GO -> setOf("Step", "Given", "When", "Then")
-        Language.PYTHON -> setOf("given", "when", "then", "step", "Given", "When", "Then", "Step")
+        Language.PYTHON ->
+            setOf(
+                "given", "when", "then", "step", "Given", "When", "Then", "Step", "before", "after")
         // "defineParameterType": a file that only registers cucumber-js parameter types must
         // still be read (JavaScriptAdapter.parseParameterTypes).
         Language.JAVASCRIPT ->
-            setOf("Given", "When", "Then", "defineStep", "Step", "defineParameterType")
+            setOf("Given", "When", "Then", "defineStep", "Step", "defineParameterType") + HOOKS
         Language.JAVA,
         Language.KOTLIN,
         Language.GROOVY,
@@ -39,7 +44,7 @@ object StepWords {
                 "WhenAttribute",
                 "ThenAttribute",
                 "StepDefinitionAttribute")
-        Language.RUBY -> JVM
+        Language.RUBY -> JVM + "Around"
       }
 
   /** The words of all `languages`. */

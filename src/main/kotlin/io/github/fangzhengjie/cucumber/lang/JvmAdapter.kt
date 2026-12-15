@@ -27,7 +27,8 @@ class JvmAdapter private constructor(private val language: Language) : LanguageA
       StepWords.containsCall(text.toString(), CALL_WORDS, ".@$") ||
           ANNOTATION.containsMatchIn(text) ||
           PARAMETER_TYPE.containsMatchIn(text) ||
-          HOOK.containsMatchIn(text)
+          HOOK.containsMatchIn(text) ||
+          LAMBDA_HOOK.containsMatchIn(text)
 
   override fun parse(text: String): List<StepDefinitionInfo> {
     val steps = ArrayList<StepDefinitionInfo>()
@@ -115,11 +116,44 @@ class JvmAdapter private constructor(private val language: Language) : LanguageA
         else -> null
       }
 
-  private val HOOK = Regex("""@\s*(?:[A-Za-z_]\w*\.)*(BeforeAll|AfterAll|Before|After)\b\s*\(?""")
+  private val HOOK =
+      Regex(
+          """@\s*(?:[A-Za-z_]\w*\.)*(BeforeAll|AfterAll|BeforeStep|AfterStep|Before|After)\b\s*\(?""")
 
-  /** `@Before("@tag")`, `@Before({"@a", "@b"})`, ...: the tag expression selects the scenarios. */
+  /** cucumber-java8 / Kotlin / Scala lambda hooks: `Before("@tag", ...)`, `After(arrayOf(...))`. */
+  private val LAMBDA_HOOK =
+      Regex("""(?<![\w.@${'$'}])(BeforeStep|AfterStep|Before|After)\s*\(\s*(?=["']|arrayOf\s*\()""")
+
+  /**
+   * `@Before("@tag")`, `@Before({"@a", "@b"})`, `@BeforeStep("@tag")`, ...: the tag expression
+   * selects the scenarios. Lambda hooks count when their first argument is the tag expression
+   * (`Before("@tag", ...)`, Kotlin `After(arrayOf("@tag")) { }`, Scala `Before("@tag") { }`); the
+   * string literals of the hook body never do.
+   */
   override fun parseHooks(text: String): List<HookInfo> {
     val hooks = ArrayList<HookInfo>()
+    for (m in LAMBDA_HOOK.findAll(text)) {
+      if (Literals.inComment(text, m.range.first, "//", true, false, language == Language.GROOVY)) {
+        continue
+      }
+      val start = m.range.last + 1
+      val literals =
+          if (text.startsWith("arrayOf", start)) {
+            val open = text.indexOf('(', start)
+            val close = matchingParen(text, open) ?: continue
+            stringLiterals(text, open + 1, close)
+          } else {
+            listOfNotNull(literalAt(text, start))
+          }
+      if (literals.isNotEmpty()) {
+        hooks.add(
+            HookInfo(
+                m.groupValues[1],
+                literals.joinToString(" ") { it.value },
+                literals.first().start,
+                literals.last().end))
+      }
+    }
     for (m in HOOK.findAll(text)) {
       if (Literals.inComment(text, m.range.first, "//", true, false, language == Language.GROOVY)) {
         continue
