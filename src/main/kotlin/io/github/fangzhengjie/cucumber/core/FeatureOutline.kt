@@ -144,7 +144,11 @@ object FeatureOutline {
         }
         continue
       }
-      // A step or description line ends any examples table.
+      // Free-form description lines may follow `Examples:` before its header row; anything else
+      // (a step, or text after the rows) ends the examples table.
+      if (examplesTags != null && !headerSeen && GherkinSyntax.step(trimmed, dialect) == null) {
+        continue
+      }
       examplesTags = null
     }
     close(lines.size + 1)
