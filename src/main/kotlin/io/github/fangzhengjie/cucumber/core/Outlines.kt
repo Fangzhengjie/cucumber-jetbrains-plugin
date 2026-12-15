@@ -107,6 +107,12 @@ object Outlines {
     return out.append(text, last, text.length).toString()
   }
 
+  /**
+   * Whitespace around a cell value, as the official Gherkin parser trims it: Unicode spaces such as
+   * a non-breaking space included.
+   */
+  private fun isCellSpace(c: Char): Boolean = Character.isWhitespace(c) || Character.isSpaceChar(c)
+
   /** Cells of a table row `| a | b \| c |` in `text[from, to)` (the line content). */
   @JvmStatic
   fun row(text: CharSequence, from: Int, to: Int): List<Cell> {
@@ -129,8 +135,8 @@ object Outlines {
       }
       var s = i
       var e = end
-      while (s < e && Character.isWhitespace(text[s])) s++
-      while (e > s && Character.isWhitespace(text[e - 1])) e--
+      while (s < e && isCellSpace(text[s])) s++
+      while (e > s && isCellSpace(text[e - 1])) e--
       cells.add(Cell(unescape(text.subSequence(s, e)), s, e))
       i = end + 1
     }
