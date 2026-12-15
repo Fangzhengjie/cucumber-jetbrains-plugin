@@ -85,6 +85,11 @@ class CucumberRunConfiguration(project: Project, factory: ConfigurationFactory, 
     if (tags.isNotBlank() && TagExpressions.parseOrNull(tags) == null) {
       throw RuntimeConfigurationWarning("'$tags' is not a valid tag expression")
     }
+    TagExpressions.literals(tags)
+        .firstOrNull { !it.startsWith("@") }
+        ?.let {
+          throw RuntimeConfigurationWarning("Tag '$it' has no '@', so it matches no scenario")
+        }
     if (resolvedLanguage() == null) {
       throw RuntimeConfigurationWarning("Cannot detect the Cucumber runner; choose one")
     }
