@@ -21,7 +21,7 @@ and usage reports. Kotlin on the IntelliJ Platform plugin toolchain
 | Windows argument-quoting test | `./gradlew windowsArgsTest` |
 | Format | `./gradlew spotlessApply` (`check` runs `spotlessCheck`) |
 
-There is no JUnit: `./gradlew test` is disabled. `CoreTests` is a plain `main` class
+`./gradlew test` runs the IDE-layer tests (see pitfalls). `CoreTests` is a plain `main` class
 run by both the Gradle task and `scripts/run-core-tests.sh`; `ReviewFixTests` and
 `WindowsArgsTest` are additional mains. `ArgDump` exists only as the target of the
 Windows quoting test.
@@ -80,9 +80,14 @@ CI has two checks, both required: **Core logic tests (IDE-free)** runs
 - Tool-window scan results live in the platform's `CachedValuesManager` with explicit
   dependencies, so invalidation and disposal are the platform's job; do not replace
   them with a hand-rolled cache.
-- IDE-layer unit tests live in `src/test/kotlin` and run through `./gradlew test`
-  (JUnit 5); CI runs them in the build-plugin job. Prefer fixture-free tests there —
-  platform fixtures need a full IDE download, which local networks here block.
+- IDE-layer tests live in `src/test/kotlin` and run through `./gradlew test`; CI runs
+  them in the build-plugin job. Plain unit tests use JUnit 5; editor-level behaviour
+  (gutter markers, Ctrl+B handlers, actions) uses light platform fixtures
+  (`BasePlatformTestCase`, JUnit 3 style, run by the vintage engine), e.g.
+  `ControllerNavigationTest`. The fixtures need the `test-framework` artifacts plus a
+  few from `repositoryIntellijDependencies`; where a proxy blocks that repository, pass
+  `-PrepositoryIntellijDependencies=file:///…` pointing at a local stand-in repository
+  (the classes themselves come from the IDE given by `platformLocalPath`).
 - Adapters gate parsing with `mayContainSteps`; when adding a new kind of
   declaration (steps already there, hooks added recently), update the gate too or
   files containing only those declarations are never parsed.
