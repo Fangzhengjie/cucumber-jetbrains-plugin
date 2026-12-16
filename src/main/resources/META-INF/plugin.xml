@@ -16,7 +16,7 @@
         generated step definitions
       </li>
       <li>Ctrl+click from steps to step definitions and back, with usage counts in the gutter</li>
-      <li>Jump from Spring, JAX-RS, Micronaut and NestJS controller endpoints to the feature steps calling them</li>
+      <li>Jump between Spring, JAX-RS, Micronaut and NestJS controller endpoints and the feature steps calling them</li>
       <li>
         Undefined, ambiguous and Scenario Outline parameter checks, with quick fixes to create step
         definitions
@@ -170,6 +170,9 @@
     <codeInsight.lineMarkerProvider
         language=""
         implementationClass="io.github.fangzhengjie.cucumber.ide.ControllerEndpointLineMarkerProvider" />
+    <codeInsight.lineMarkerProvider
+        language="Cucumber Feature"
+        implementationClass="io.github.fangzhengjie.cucumber.ide.StepEndpointLineMarkerProvider" />
     <!-- feature: results -->
     <codeInsight.lineMarkerProvider
         language="Cucumber Feature"
@@ -182,6 +185,13 @@
         class="io.github.fangzhengjie.cucumber.ide.FindStepUsagesAction"
         text="Find Step Usages"
         description="Show the feature steps using the Cucumber step definition or calling the controller endpoint at the caret">
+      <add-to-group group-id="EditorPopupMenu" anchor="last" />
+    </action>
+    <action
+        id="Cucumber.GoToControllerEndpoint"
+        class="io.github.fangzhengjie.cucumber.ide.GoToControllerEndpointAction"
+        text="Go to Controller Endpoint"
+        description="Open the web controller endpoints called by the Cucumber step or step definition at the caret">
       <add-to-group group-id="EditorPopupMenu" anchor="last" />
     </action>
     <action

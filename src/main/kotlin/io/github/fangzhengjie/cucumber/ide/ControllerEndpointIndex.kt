@@ -1,9 +1,14 @@
 package io.github.fangzhengjie.cucumber.ide
 
+import com.intellij.openapi.progress.ProgressManager
+import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.roots.ProjectRootModificationTracker
 import com.intellij.openapi.util.Key
 import com.intellij.openapi.util.text.StringUtil
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiFile
+import com.intellij.psi.PsiManager
 import com.intellij.psi.util.CachedValue
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
@@ -13,15 +18,55 @@ import io.github.fangzhengjie.cucumber.core.ControllerEndpoints.PathReference
 import io.github.fangzhengjie.cucumber.core.Language
 import io.github.fangzhengjie.cucumber.core.StepDefinitionBlocks
 import io.github.fangzhengjie.cucumber.feature.FeatureFile
+import io.github.fangzhengjie.cucumber.feature.FeatureOutlines
+import io.github.fangzhengjie.cucumber.feature.FeatureStep
 
 /**
  * Feature steps calling web controller endpoints (see [ControllerEndpoints]): a step calls an
  * endpoint when its own text has the request path, or when the source of a step definition it uses
  * does. Built from [StepUsageIndex] and cached with the same dependencies; each file's endpoints
- * and step definition sources are cached until that file changes. All functions must be called in a
- * read action.
+ * and step definition sources are cached until that file changes. The reverse direction (a step's
+ * endpoints) looks through [allEndpoints]. All functions must be called in a read action.
  */
 object ControllerEndpointIndex {
+
+  /** An endpoint declared in `file`. */
+  data class Target(val file: PsiFile, val endpoint: Endpoint) {
+    fun describe(): String {
+      val text = file.viewProvider.contents
+      val line =
+          if (endpoint.offset <= text.length)
+              StringUtil.offsetToLineNumber(text, endpoint.offset) + 1
+          else 0
+      val methods = endpoint.methods.joinToString(",").ifEmpty { "*" }
+      return "$methods ${endpoint.path}  (${file.name}:$line)"
+    }
+  }
+
+  /**
+   * Identifiers every endpoint declaration contains one of: files without them (word index) are not
+   * read when looking for endpoints.
+   */
+  private val ENDPOINT_WORDS =
+      listOf(
+          "RequestMapping",
+          "GetMapping",
+          "PostMapping",
+          "PutMapping",
+          "DeleteMapping",
+          "PatchMapping",
+          "Path",
+          "Controller",
+          "RestController",
+          "GET",
+          "POST",
+          "PUT",
+          "DELETE",
+          "PATCH",
+          "HEAD",
+          "OPTIONS")
+
+  private const val MAX_FILE_SIZE = 2_000_000L
 
   class References
   internal constructor(
@@ -53,6 +98,10 @@ object ControllerEndpointIndex {
       Key.create("cucumber.jetbrains.plugin.fileEndpoints")
   private val DEFINITION_REFERENCES: Key<CachedValue<Map<Int, List<PathReference>>>> =
       Key.create("cucumber.jetbrains.plugin.definitionPathReferences")
+  private val ENDPOINT_CANDIDATES: Key<CachedValue<List<VirtualFile>>> =
+      Key.create("cucumber.jetbrains.plugin.endpointCandidates")
+  private val ALL_ENDPOINTS: Key<CachedValue<List<Target>>> =
+      Key.create("cucumber.jetbrains.plugin.allEndpoints")
 
   fun get(project: Project): References =
       CachedValuesManager.getManager(project)
@@ -100,6 +149,80 @@ object ControllerEndpointIndex {
     return endpointsIn(file).firstOrNull {
       it.offset <= text.length && StringUtil.offsetToLineNumber(text, it.offset) == line
     }
+  }
+
+  /** Every controller endpoint in the project, by file. */
+  fun allEndpoints(project: Project): List<Target> =
+      CachedValuesManager.getManager(project)
+          .getCachedValue(
+              project,
+              ALL_ENDPOINTS,
+              CachedValueProvider {
+                val psiManager = PsiManager.getInstance(project)
+                val filter = StepWordFilter.forWords(project, ENDPOINT_WORDS)
+                val targets = ArrayList<Target>()
+                for (file in endpointCandidates(project)) {
+                  ProgressManager.checkCanceled()
+                  if (!file.isValid ||
+                      file.length > MAX_FILE_SIZE ||
+                      (filter != null && filter.excludes(file))) {
+                    continue
+                  }
+                  val psiFile = psiManager.findFile(file) ?: continue
+                  endpointsIn(psiFile).mapTo(targets) { Target(psiFile, it) }
+                }
+                CachedValueProvider.Result.create<List<Target>>(
+                    targets,
+                    CucumberModificationTrackers.getInstance(project).definitions,
+                    CucumberModificationTrackers.getInstance(project).files,
+                    ProjectRootModificationTracker.getInstance(project),
+                    DumbService.getInstance(project).modificationTracker)
+              },
+              false)
+
+  /** The project files in a language endpoints are looked for in. */
+  private fun endpointCandidates(project: Project): List<VirtualFile> =
+      CachedValuesManager.getManager(project)
+          .getCachedValue(
+              project,
+              ENDPOINT_CANDIDATES,
+              CachedValueProvider {
+                val files = ArrayList<VirtualFile>()
+                StepIndex.forEachProjectFile(project) { file ->
+                  val language = Language.forExtension(file.extension)
+                  if (language != null && ControllerEndpoints.supports(language)) {
+                    files.add(file)
+                  }
+                }
+                CachedValueProvider.Result.create<List<VirtualFile>>(
+                    files.distinct(),
+                    CucumberModificationTrackers.getInstance(project).files,
+                    ProjectRootModificationTracker.getInstance(project))
+              },
+              false)
+
+  /** The endpoints a feature step calls: by its own text or its step definitions' source. */
+  fun endpointsCalledBy(step: FeatureStep): List<Target> {
+    val references = LinkedHashSet(ControllerEndpoints.inStepText(step.stepText()))
+    references.addAll(ControllerEndpoints.inStepText(FeatureOutlines.matchText(step)))
+    for (definition in StepIndex.get(step.project).matching(step)) {
+      references.addAll(referencesOf(definition))
+    }
+    return endpointsFor(step.project, references)
+  }
+
+  /** The endpoints a step definition's source calls. */
+  fun endpointsCalledBy(definition: StepIndex.Definition): List<Target> =
+      endpointsFor(definition.file.project, referencesOf(definition))
+
+  private fun referencesOf(definition: StepIndex.Definition): List<PathReference> =
+      definitionReferences(definition.file)[definition.info.offset] ?: emptyList()
+
+  private fun endpointsFor(project: Project, references: Collection<PathReference>): List<Target> {
+    if (references.isEmpty()) {
+      return emptyList()
+    }
+    return allEndpoints(project).filter { target -> references.any { target.endpoint.matches(it) } }
   }
 
   private fun compute(project: Project): References {
