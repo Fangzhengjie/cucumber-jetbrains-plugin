@@ -2,6 +2,7 @@ package io.github.fangzhengjie.cucumber
 
 import io.github.fangzhengjie.cucumber.core.ControllerEndpoints
 import io.github.fangzhengjie.cucumber.core.CucumberMessages
+import io.github.fangzhengjie.cucumber.core.ExpressionProblems
 import io.github.fangzhengjie.cucumber.core.FeatureOutline
 import io.github.fangzhengjie.cucumber.core.GherkinDialects
 import io.github.fangzhengjie.cucumber.core.GherkinFormatter
@@ -84,6 +85,7 @@ object CoreTests {
     controllerEndpoints()
     cppRunners()
     goRunners()
+    expressionProblems()
     ReviewFixTests.run()
     var expectProject = false
     for (arg in args) {
@@ -2054,6 +2056,74 @@ object CoreTests {
     check(
         parsed(snippet).count { it.matches("I have 7 cukes in \"the bag\"") } == 1,
         "gocuke snippet round-trip")
+  }
+
+  /** Official cucumber-expressions test data: what Cucumber rejects, with its messages. */
+  private fun expressionProblems() {
+    for ((expression, message) in
+        listOf(
+            "three( brown/black) mice" to "An alternation can not be used inside an optional.",
+            "{int}/x" to "Alternative may not be empty.",
+            "x/{int}" to "Alternative may not be empty.",
+            "three brown//black mice" to "Alternative may not be empty.",
+            "three (brown)/black mice" to "An alternative may not exclusively contain optionals.",
+            "three () mice" to "An optional must contain some text.",
+            "(a(b))" to "An optional may not contain an other optional.",
+            "({int})" to "An optional may not contain a parameter type.",
+            "{(string)}" to "Parameter names may not contain '{', '}', '(', ')', '\\' or '/'.",
+            "three (exceptionally\\) {string\\} mice" to "The '{' does not have a matching '}'.",
+            "three (exceptionally\\) {string} mice" to "The '(' does not have a matching ')'.",
+            "three ((exceptionally\\) strong) mice" to "The '(' does not have a matching ')'.",
+            "\\[" to
+                "Only the characters '{', '}', '(', ')', '\\', '/' and whitespace can be escaped.",
+            "\\" to "The end of line can not be escaped.",
+            // The common mistake: a regex without anchors, which Cucumber-JVM reads as an
+            // expression.
+            "I have (\\d+) cukes" to
+                "Only the characters '{', '}', '(', ')', '\\', '/' and whitespace can be escaped.")) {
+      equal(message, ExpressionProblems.of(expression), "expression problem: `$expression`")
+    }
+    // Every valid expression of the official matching data, and undefined types (not reported).
+    for (expression in
+        listOf(
+            "12\\/2020",
+            "12\\\\/2020",
+            "I wait {int} second(s)./second(s)?",
+            "\\({int})",
+            "a/i{int}n/y",
+            "mice/rats and rats\\/mice",
+            "three (brown )mice/rats",
+            "three \\((exceptionally)) \\{{string}} mice",
+            "three \\(exceptionally) \\{string} mice",
+            "three \\\\(exceptionally) \\\\{string} mice",
+            "three {string} and {string} mice",
+            "three {string} mice",
+            "three {word} mice",
+            "{bigdecimal}",
+            "{biginteger}",
+            "{byte}",
+            "{double}",
+            "{float}",
+            "{int}",
+            "{int} rat(s)/mouse/mice",
+            "{int}st/nd/rd/th",
+            "{long}",
+            "{short}",
+            "{}") + listOf("{unknown}", "I have {int} cucumber(s) in my belly/stomach", "")) {
+      equal(null, ExpressionProblems.of(expression), "valid expression: `$expression`")
+    }
+    val unanchored =
+        JvmAdapter.JAVA.parse("@Given(\"I have (\\\\d+) cukes\")\npublic void x(int n) {}\n")
+            .single()
+    check(unanchored.expressionProblem != null, "an unanchored Java regex is an invalid expression")
+    check(!unanchored.matches("I have 5 cukes"), "it does not resolve the step")
+    check(unanchored.matchesAsRegex("I have 5 cukes"), "but it would as a regex")
+    check(
+        JvmAdapter.JAVA.parse("@Given(\"^I have (\\\\d+) cukes$\")\npublic void x(int n) {}\n")
+            .single()
+            .expressionProblem == null,
+        "an anchored regex has no expression problem")
+    check(ExpressionProblems.regexHint(Language.RUBY).contains("/…/"), "ruby regex hint")
   }
 
   private fun ctrlHoverLiteralRanges() {

@@ -33,6 +33,26 @@ data class StepDefinitionInfo(
         }
       }
 
+  /**
+   * Why Cucumber rejects this definition's Cucumber Expression (see [ExpressionProblems]), null
+   * when it is valid or not an expression; not part of equality.
+   */
+  val expressionProblem: String? by
+      lazy(LazyThreadSafetyMode.PUBLICATION) {
+        if (kind == PatternKind.CUCUMBER_EXPRESSION) ExpressionProblems.of(pattern) else null
+      }
+
+  /**
+   * Whether the pattern, read as a regex, finds `stepText`: an invalid expression that was meant as
+   * an unanchored regex (`I have (\d+) cukes`).
+   */
+  fun matchesAsRegex(stepText: String): Boolean =
+      try {
+        Pattern.compile(pattern).matcher(stepText).find()
+      } catch (e: RuntimeException) {
+        false
+      }
+
   /** Whether `stepText` is matched by this step definition. */
   fun matches(stepText: String): Boolean = compiled?.matcher(stepText)?.find() ?: false
 
