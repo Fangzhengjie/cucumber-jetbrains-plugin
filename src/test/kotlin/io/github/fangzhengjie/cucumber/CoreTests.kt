@@ -209,7 +209,14 @@ object CoreTests {
 
     val en = GherkinDialects.ENGLISH
     stepMatch(en, "Given x", "Given", GherkinKeywordType.GIVEN, 5)
-    stepMatch(en, "given x", "given", GherkinKeywordType.GIVEN, 5)
+    // Keywords are case-sensitive, as in the official Gherkin parser: a description line that
+    // starts with a lower-case keyword is prose (official descriptions_with_comments.feature).
+    check(en.matchStep("given x") == null, "a lower-case keyword is no step")
+    check(
+        en.matchStep("and a comment in the middle and at the end") == null,
+        "a description line starting with `and` is no step")
+    check(en.matchSection("feature: x") == null, "a lower-case section keyword is no header")
+    check(en.matchSection("Feature: x") != null, "the section keyword as written is a header")
     stepMatch(en, "But", "But", GherkinKeywordType.BUT, 3)
     check(en.matchStep("Givenx") == null, "English keywords need a space")
     check(en.matchStep("Scenario: x") == null, "a section is no step")

@@ -135,16 +135,13 @@ internal constructor(
   override fun toString(): String = code
 
   private companion object {
+    /** Keywords are case-sensitive, as in the official Gherkin parser. */
     fun startsWith(text: CharSequence, from: Int, to: Int, keyword: String): Boolean {
       if (from + keyword.length > to) {
         return false
       }
       for (i in keyword.indices) {
-        val a = text[from + i]
-        val b = keyword[i]
-        if (a != b &&
-            Character.toLowerCase(a) != Character.toLowerCase(b) &&
-            Character.toUpperCase(a) != Character.toUpperCase(b)) {
+        if (text[from + i] != keyword[i]) {
           return false
         }
       }
