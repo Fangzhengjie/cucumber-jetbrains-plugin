@@ -2526,8 +2526,6 @@ object CoreTests {
     check(
         Pattern.compile(expression).matcher("I have 3 cucumbers in my belly (really)").find(),
         "expression plural")
-    // Lenient on purpose: the official grammar rejects a slash that follows a word, but real
-    // step definitions (and the fixtures here) use `belly/stomach`-style alternations.
     check(
         Pattern.compile(expression).matcher("I have 1 cucumber in my stomach (really)").find(),
         "expression alternation")
@@ -2537,6 +2535,36 @@ object CoreTests {
             .matcher("rats and rats/mice")
             .matches(),
         "official alternation case")
+    // Official cucumber-expressions test data: an alternation is bounded by whitespace and by
+    // parameters, so `{int}st/nd` alternates only the suffix.
+    for ((expressionAndText, args) in
+        listOf(
+            ("{int}st/nd/rd/th" to "3rd") to
+                listOf("3"), // does-allow-parameter-adjacent-to-alternation
+            ("a/i{int}n/y" to "i18n") to listOf("18"), // allows-parameter-type-in-alternation-1
+            ("a/i{int}n/y" to "a11y") to listOf("11"), // allows-parameter-type-in-alternation-2
+            ("the {int}st/nd/rd/th item" to "the 22nd item") to listOf("22"),
+            ("{int} rat(s)/mouse/mice" to "3 rats") to
+                listOf("3"), // matches-optional-in-alternation-1
+            ("{int} rat(s)/mouse/mice" to "2 mice") to
+                listOf("2"), // matches-optional-in-alternation-3
+            ("three (brown )mice/rats" to "three brown mice") to emptyList())) {
+      val (pattern, text) = expressionAndText
+      val m = Pattern.compile(Patterns.cucumberExpression(pattern)).matcher(text)
+      equal(
+          args,
+          if (m.matches()) (1..m.groupCount()).map { m.group(it) } else null,
+          "official alternation: `$pattern` / `$text`")
+    }
+    check(
+        !Pattern.compile(Patterns.cucumberExpression("{int}st/nd/rd/th")).matcher("nd").matches(),
+        "an alternation next to a parameter does not swallow it")
+    val ordinal = StepTextTemplates.render(PatternKind.CUCUMBER_EXPRESSION, "the {int}st/nd item")
+    equal("the 0st item", ordinal?.text, "completion offers an alternation next to a parameter")
+    equal(
+        listOf(listOf<String>(), listOf("st", "nd")),
+        ordinal?.placeholders?.map { it.choices },
+        "completion: the parameter, then the suffix choice")
     // Parameters substitute inside an optional group; nested groups stay literal.
     val optionalParam = Patterns.cucumberExpression("have ({int}) cukes")
     check(Pattern.compile(optionalParam).matcher("have 3 cukes").matches(), "optional parameter")

@@ -93,10 +93,12 @@ object Patterns {
    * A Cucumber Expression as an anchored regex. [customTypes] maps a parameter type name to its
    * regex (see [expressionParameter]).
    *
-   * Two lenient deviations from the official grammar, both safer than rejecting a real step
-   * definition: parameters substitute inside an optional group (`( ... )`), where nested groups and
-   * slashes stay literal text; and a `/` alternates wherever it appears, while the official parser
-   * only allows one after the start, a whitespace or a `}`.
+   * Like the official grammar, an alternation (`a/b`) is bounded by whitespace and by parameters:
+   * `{int}st/nd/rd/th` alternates only the suffix, and `a/i{int}n/y` is `(a|i){int}(n|y)`.
+   *
+   * Invalid expressions are not rejected, which is safer than failing a real step definition:
+   * parameters substitute inside an optional group (`( ... )`), where nested groups and slashes
+   * stay literal text, and empty alternatives or optionals are kept.
    */
   @JvmStatic
   fun cucumberExpression(
@@ -114,7 +116,8 @@ object Patterns {
         i += 2
       } else if (c == '{' && expression.indexOf('}', i) > 0) {
         val close = expression.indexOf('}', i)
-        piece.append(expressionParameter(expression.substring(i + 1, close), customTypes))
+        flushWord(regex, alternatives, piece)
+        regex.append(expressionParameter(expression.substring(i + 1, close), customTypes))
         i = close + 1
       } else if (c == '(' && matchingParen(expression, i) > 0) {
         piece.append("(?:").append(optionalGroup(expression, i, customTypes)).append(")?")
