@@ -21,7 +21,8 @@ object StepWords {
   fun of(language: Language): Set<String> =
       when (language) {
         Language.RUST -> setOf("given", "when", "then")
-        Language.GO -> setOf("Step", "Given", "When", "Then")
+        // "AddStep" / "AddRegexStep": GoBDD; "gocuke": its suites bind methods by name.
+        Language.GO -> setOf("Step", "Given", "When", "Then", "AddStep", "AddRegexStep", "gocuke")
         Language.PYTHON ->
             setOf(
                 "given", "when", "then", "step", "Given", "When", "Then", "Step", "before", "after")

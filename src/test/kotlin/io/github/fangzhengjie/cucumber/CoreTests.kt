@@ -83,6 +83,7 @@ object CoreTests {
     localizedStructure()
     controllerEndpoints()
     cppRunners()
+    goRunners()
     ReviewFixTests.run()
     var expectProject = false
     for (arg in args) {
@@ -1929,6 +1930,85 @@ object CoreTests {
         "/a/b",
         ControllerEndpoints.join("/a/", "/b/"),
         "controllers: joining class and method paths")
+  }
+
+  /** GoBDD and gocuke (official installation page) next to godog. */
+  private fun goRunners() {
+    fun parsed(text: String) = Language.GO.adapter().parse(text)
+    val gobdd =
+        "suite.AddStep(`I add {int} and {int}`, add)\n" +
+            "suite.AddStep(`the result should equal (\\d+)`, check)\n" +
+            "suite.AddRegexStep(regexp.MustCompile(`I say {text}`), say)\n" +
+            "suite.AddStep(`I greet {text}`, greet)\n"
+    val steps = parsed(gobdd)
+    equal(
+        listOf(
+            "I add {int} and {int}",
+            "the result should equal (\\d+)",
+            "I say {text}",
+            "I greet {text}"),
+        steps.map { it.pattern },
+        "gobdd: AddStep and AddRegexStep")
+    check(steps[0].matches("I add 1 and -2"), "gobdd: {int} placeholders")
+    check(steps[1].matches("the result should equal 3"), "gobdd: plain regex")
+    check(!steps[2].matches("I say \"hi\""), "gobdd: AddRegexStep has no placeholders")
+    check(steps[3].matches("I greet 'Bob'"), "gobdd: {text} placeholder")
+    val gocuke =
+        """
+        package simple
+
+        import (
+            "testing"
+            "github.com/regen-network/gocuke"
+        )
+
+        func TestSimple(t *testing.T) {
+            gocuke.NewRunner(t, &suite{}).
+                Step(`^I\s+eat\s+(-?\d+)$`, (*suite).IEat).
+                Run()
+        }
+
+        type suite struct {
+            gocuke.TestingT
+            cukes int64
+        }
+
+        func (s *suite) IHaveCukes(a int64) { s.cukes = a }
+
+        func (s *suite) IEat(a int64) { s.cukes -= a }
+
+        func (s *suite) IHaveLeft(a int64) {}
+
+        func (s *suite) Before() {}
+
+        func (s *suite) TheUserHas2ndItem(a string) {}
+
+        func (s *suite) helper() {}
+        """
+            .trimIndent()
+    val methods = parsed(gocuke)
+    equal(
+        listOf("^I\\s+eat\\s+(-?\\d+)$", "IHaveCukes", "IHaveLeft", "TheUserHas2ndItem"),
+        methods.map { it.pattern },
+        "gocuke: explicit steps, then suite methods (no hooks, no unexported)")
+    val haveCukes = methods[1]
+    for (text in
+        listOf("I have 5 cukes", "I HAVE 5 cukes", "I have cukes", "I have, 5 cukes!")) check(
+        haveCukes.matches(text), "gocuke: IHaveCukes binds `$text`")
+    for (text in listOf("I have 5 cukes left", "I havecukes", "you have 5 cukes")) check(
+        !haveCukes.matches(text), "gocuke: IHaveCukes does not bind `$text`")
+    check(methods[3].matches("the user has 2nd item \"x\""), "gocuke: a digit starts a word")
+    check(methods[0].matches("I eat 3"), "gocuke: explicit regex")
+    check(StepWords.mayContainSteps(Language.GO, gocuke), "gocuke file passes the word filter")
+    val request = Snippets.request("Then", "I have 7 cukes in \"the bag\"", false, false)
+    val snippet = Language.GO.adapter().snippet(request, gocuke, "simple_test.go").apply(gocuke)
+    check(
+        snippet.contains(
+            "func (s *suite) IHaveCukesIn(a int64, b string) {\n\tpanic(\"PENDING\")\n}"),
+        "gocuke snippet:\n$snippet")
+    check(
+        parsed(snippet).count { it.matches("I have 7 cukes in \"the bag\"") } == 1,
+        "gocuke snippet round-trip")
   }
 
   private fun ctrlHoverLiteralRanges() {
