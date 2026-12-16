@@ -1081,9 +1081,26 @@ object CoreTests {
     check(eval("not not @a", "@a"), "tags: double not")
     check(eval("@a\\(1\\)", "@a(1)"), "tags: escaped parentheses")
     check(eval("  ", "@x"), "tags: blank matches everything")
-    for (bad in listOf("@a and", "(@a", "@a @b", "and @a", "@a or )", "smoke")) {
+    for (bad in listOf("@a and", "(@a", "@a @b", "and @a", "@a or )")) {
       check(TagExpressions.parseOrNull(bad) == null, "tags: invalid '$bad'")
     }
+    // Official tag-expressions test data (errors.yml): illegal escapes and missing operators.
+    for (bad in
+        listOf(
+            "x or \\y or z", "x\\ or y", "@a @b or", "@a and (@b not)", "a and or", "not")) check(
+        TagExpressions.parseOrNull(bad) == null, "tags: official error '$bad'")
+    // A tag is any word, as in the official grammar; one without @ matches no scenario.
+    check(!eval("smoke", "@smoke"), "tags: a bare word is a tag that never matches")
+    check(
+        !HookInfo("Before", "smoke", 0).appliesTo(listOf("@smoke")),
+        "tags: a hook on a bare word runs for no scenario, as in Cucumber")
+    check(eval("x\\(1\\) or y\\(2\\)", "y(2)"), "tags: official escaped parentheses")
+    check(eval("a\\\\ and b", "a\\", "b"), "tags: official escaped backslash")
+    check(eval("x\\  or y", "x "), "tags: official escaped whitespace")
+    equal(
+        listOf("@a", "smoke", "b c"),
+        TagExpressions.literals("@a and not (smoke or b\\ c)"),
+        "tags: literals")
     check(TagExpressions.looksLikeExpression("@smoke"), "tags: looks like (@smoke)")
     check(TagExpressions.looksLikeExpression("not @wip"), "tags: looks like (not)")
     check(TagExpressions.looksLikeExpression("(@a or @b) and not @c"), "tags: looks like (group)")
