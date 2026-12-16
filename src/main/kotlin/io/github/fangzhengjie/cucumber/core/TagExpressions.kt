@@ -2,7 +2,9 @@ package io.github.fangzhengjie.cucumber.core
 
 /**
  * Cucumber tag expressions: `@a and not (@b or @c)`. Precedence (lowest first): `or`, `and`, `not`.
- * A backslash escapes `(`, `)`, `\` and whitespace inside a tag.
+ * A backslash escapes `(`, `)`, `\` and whitespace inside a tag; any other escape is an error. As
+ * in the official grammar a tag is any other word: one without `@` is valid but matches no scenario
+ * (see [literals]).
  */
 object TagExpressions {
 
@@ -76,6 +78,16 @@ object TagExpressions {
     return trimmed.contains('@') && parseOrNull(trimmed) != null
   }
 
+  /** Every tag an expression mentions, `@` or not, unescaped; empty when it does not parse. */
+  fun literals(text: String): List<String> =
+      try {
+        tokenize(text).filter { it !in OPERATORS }
+      } catch (e: IllegalArgumentException) {
+        emptyList()
+      }
+
+  private val OPERATORS = setOf("and", "or", "not", "(", ")")
+
   /** The tags (`@x`) an expression mentions. */
   fun tags(text: String): List<String> =
       try {
@@ -101,7 +113,11 @@ object TagExpressions {
           if (i + 1 >= text.length) {
             throw IllegalArgumentException("Tag expression ends with an escape")
           }
-          current.append(text[i + 1])
+          val escaped = text[i + 1]
+          if (escaped != '\\' && escaped != '(' && escaped != ')' && !escaped.isWhitespace()) {
+            throw IllegalArgumentException("Illegal escape before \"$escaped\" in tag expression")
+          }
+          current.append(escaped)
           i++
         }
         c.isWhitespace() -> flush()
@@ -161,12 +177,7 @@ object TagExpressions {
         ")",
         "and",
         "or" -> throw IllegalArgumentException("Unexpected '$token' in tag expression")
-        else -> {
-          if (!token.startsWith("@")) {
-            throw IllegalArgumentException("Tags must start with @: '$token'")
-          }
-          Tag(token)
-        }
+        else -> Tag(token)
       }
     }
 
