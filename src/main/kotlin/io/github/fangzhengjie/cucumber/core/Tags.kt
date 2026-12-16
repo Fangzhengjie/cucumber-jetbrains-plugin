@@ -32,8 +32,9 @@ object Tags {
             continue
           }
           if (c == '#') break
-          var end = i
-          while (end < lineEnd && !Character.isWhitespace(text[end])) end++
+          // A tag ends at whitespace or at the `@` of the next one (`@a@b` is two tags).
+          var end = i + 1
+          while (end < lineEnd && !Character.isWhitespace(text[end]) && text[end] != '@') end++
           if (c == '@' && end > i + 1) {
             tags.add(Tag(text.subSequence(i, end).toString(), i))
           }

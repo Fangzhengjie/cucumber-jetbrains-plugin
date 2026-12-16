@@ -164,8 +164,11 @@ internal class FeatureLexer : LexerBase(), RestartableLexer {
         add(cursor, end, FeatureTokenTypes.COMMENT)
         return
       } else {
-        var wordEnd = cursor
-        while (wordEnd < end && !Character.isWhitespace(buffer[wordEnd])) {
+        // A tag ends at whitespace or at the `@` of the next one (`@a@b` is two tags).
+        var wordEnd = cursor + 1
+        while (wordEnd < end &&
+            !Character.isWhitespace(buffer[wordEnd]) &&
+            !(c == '@' && buffer[wordEnd] == '@')) {
           wordEnd++
         }
         add(cursor, wordEnd, if (c == '@') FeatureTokenTypes.TAG else FeatureTokenTypes.TEXT)
@@ -212,7 +215,8 @@ internal class FeatureLexer : LexerBase(), RestartableLexer {
     }
     if (tokens.isNotEmpty()) {
       val last = tokens[tokens.size - 1]
-      if (last.type == type && last.end == start) {
+      // Adjacent tags (`@a@b`) stay separate tokens; other runs of one type merge.
+      if (last.type == type && last.end == start && type != FeatureTokenTypes.TAG) {
         tokens[tokens.size - 1] = Token(last.start, end, type)
         return
       }

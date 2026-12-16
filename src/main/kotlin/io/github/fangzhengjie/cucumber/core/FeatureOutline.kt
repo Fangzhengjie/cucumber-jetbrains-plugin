@@ -172,6 +172,10 @@ object FeatureOutline {
   private fun tagsOf(line: String): List<String> {
     val comment = line.indexOf(" #")
     val tagsPart = if (comment >= 0) line.substring(0, comment) else line
-    return tagsPart.split(Regex("\\s+")).filter { it.startsWith("@") }
+    // `@a@b` is two tags, as in the official Gherkin parser.
+    return tagsPart
+        .split(Regex("\\s+"))
+        .filter { it.startsWith("@") }
+        .flatMap { word -> word.split('@').filter { it.isNotEmpty() }.map { "@$it" } }
   }
 }

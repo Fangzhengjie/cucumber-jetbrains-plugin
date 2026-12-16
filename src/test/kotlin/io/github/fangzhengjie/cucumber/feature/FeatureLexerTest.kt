@@ -56,4 +56,13 @@ class FeatureLexerTest {
         tokens.any { it.first == FeatureTokenTypes.TEXT && it.second.startsWith("but only") },
         "the description line is text")
   }
+
+  @Test
+  fun joinedTagsAreSeparateTokens() {
+    val tags =
+        lex("@a@b @c#2 #note\nFeature: f\n")
+            .filter { it.first == FeatureTokenTypes.TAG }
+            .map { it.second }
+    assertEquals(listOf("@a", "@b", "@c#2"), tags, "tags")
+  }
 }
