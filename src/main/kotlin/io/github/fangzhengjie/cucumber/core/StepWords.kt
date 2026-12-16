@@ -42,10 +42,14 @@ object StepWords {
                 "When",
                 "Then",
                 "StepDefinition",
+                "And",
+                "But",
                 "GivenAttribute",
                 "WhenAttribute",
                 "ThenAttribute",
-                "StepDefinitionAttribute")
+                "StepDefinitionAttribute",
+                "AndAttribute",
+                "ButAttribute")
         Language.RUBY -> JVM + "Around"
       }
 

@@ -2929,6 +2929,7 @@ object CoreTests {
         "steps.cpp",
         request,
         stepText)
+    xunitGherkinQuick()
   }
 
   /** amp-cucumber-cpp-runner and cwt-cucumber next to Cucumber-CPP (official installation page). */
@@ -3025,6 +3026,40 @@ object CoreTests {
         cwtSnippet.contains("WHEN(i_place_x_in_it, \"I place {int} x {string} in it\")") &&
             cwtSnippet.contains("const int arg0 = CUKE_ARG(1);"),
         "cwt snippet:\n$cwtSnippet")
+  }
+
+  /**
+   * Xunit.Gherkin.Quick (official installation page): `[And]` / `[But]` next to Given/When/Then.
+   */
+  private fun xunitGherkinQuick() {
+    val text =
+        """
+        public sealed class AddTwoNumbers : Feature
+        {
+            [Given(@"I chose (\d+) as first number")]
+            public void I_chose_first_number(int n) { }
+
+            [And(@"I chose (\d+) as second number")]
+            public void I_chose_second_number(int n) { }
+
+            [But(@"the result is not (\d+)")]
+            public void Not(int n) { }
+        }
+        """
+            .trimIndent()
+    val definitions = Language.CSHARP.adapter().parse(text)
+    equal(
+        listOf("given", "and", "but"), definitions.map { it.keyword }, "xunit: attribute keywords")
+    val and = definitions[1]
+    check(and.matches("I chose 5 as second number", "given"), "xunit: [And] binds an And step")
+    check(and.matches("I chose 5 as second number", "then"), "xunit: [And] binds any keyword")
+    check(
+        !definitions[0].matches("I chose 5 as first number", "when"),
+        "xunit: [Given] stays keyword-sensitive")
+    val blocks = StepDefinitionBlocks.find(Language.CSHARP, text, and.offset)
+    check(
+        blocks?.text(text)?.contains("I_chose_second_number") == true,
+        "xunit: an [And] definition can be deleted as a block")
   }
 
   private fun roundTrip(

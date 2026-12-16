@@ -173,7 +173,7 @@ view, or expand / collapse the tree.
 | Ruby | Cucumber-Ruby | `Given('…') do`, `Given(/…/) do`, `%r{…}` | strings = Cucumber Expression, regex literals |
 | Rust* | cucumber-rs | `#[given("…")]`, `#[when(expr = "…")]`, `#[then(regex = r"…")]` (raw strings too) | literal = exact match; `expr` = Cucumber Expression; `regex` |
 | Python* | behave / pytest-bdd | `@given('…')`, `@step`, `parsers.parse/cfparse/re/string(…)` | `parse` format, exact text, or regex |
-| C#* | Reqnroll / SpecFlow | `[Given("…")]`, `[StepDefinition(@"…")]`, raw `"""…"""` | regex-looking patterns or Cucumber Expression |
+| C#* | Reqnroll / SpecFlow, Xunit.Gherkin.Quick | `[Given("…")]`, `[StepDefinition(@"…")]`, `[And("…")]`, `[But("…")]`, raw `"""…"""` | regex-looking patterns or Cucumber Expression |
 
 Cucumber Expressions support `{int}`, `{float}`, `{word}`, `{string}`, `{}` and the numeric types,
 optional text `request(s)`, alternation `on/off` and `\` escapes. Commented-out definitions are
