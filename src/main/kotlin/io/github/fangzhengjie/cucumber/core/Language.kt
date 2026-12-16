@@ -32,7 +32,7 @@ enum class Language(
   KOTLIN("Kotlin (cucumber-jvm)", listOf("kt", "kts")),
   GROOVY("Groovy (cucumber-groovy)", listOf("groovy")),
   SCALA("Scala (Cucumber Scala)", listOf("scala", "sc")),
-  CPP("C++ (Cucumber-CPP)", listOf("cpp", "cc", "cxx", "hpp", "hh", "hxx")),
+  CPP("C++ (Cucumber-CPP, amp, cwt-cucumber)", listOf("cpp", "cc", "cxx", "hpp", "hh", "hxx")),
   CSHARP("C# (Reqnroll, SpecFlow)", listOf("cs"), keywordSensitive = true),
   RUBY("Ruby (cucumber-ruby)", listOf("rb"));
 

@@ -82,6 +82,7 @@ object CoreTests {
     runCommands()
     localizedStructure()
     controllerEndpoints()
+    cppRunners()
     ReviewFixTests.run()
     var expectProject = false
     for (arg in args) {
@@ -2298,6 +2299,12 @@ object CoreTests {
     equal(1, cppRawDefs.size, "c++ raw string pattern parsed")
     equal("\\d+", cppRawDefs.single().pattern, "c++ raw string pattern value")
     equal(cppRaw.trimEnd(), one(Language.CPP, cppRaw, "\\d+"), "blocks: c++ raw string body")
+    val amp =
+        "#include \"cucumber_cpp/Steps.hpp\"\nSTEP(\"an {int}\", (std::int32_t n))\n{\n  use(n);\n}\n"
+    equal(
+        amp.substringAfter("\n").trimEnd(), one(Language.CPP, amp, "an {int}"), "blocks: amp step")
+    val cwt = "GIVEN(init_box, \"An empty box\")\n{\n  box b;\n}\n"
+    equal(cwt.trimEnd(), one(Language.CPP, cwt, "An empty box"), "blocks: cwt step")
     val scala = "Given(\"\"\"x\"\"\") { () =>\n  val s = \"}\"\n}\n"
     equal(scala.trimEnd(), one(Language.SCALA, scala, "x"), "blocks: scala multi-line closure")
     val javaText = texts["Steps.java"]!!
@@ -2915,6 +2922,109 @@ object CoreTests {
         Language.PYTHON, "from pytest_bdd import given\n", "test_steps.py", plain, "a plain step")
     roundTrip(Language.RUST, "", "steps.rs", plain, "a plain step")
     roundTrip(Language.CPP, SAMPLE_FILES.getValue(Language.CPP), "steps.cpp", request, stepText)
+    roundTrip(Language.CPP, "#include \"cucumber_cpp/Steps.hpp\"\n", "steps.cpp", request, stepText)
+    roundTrip(
+        Language.CPP,
+        "#include \"cucumber.hpp\"\n\nGIVEN(start, \"a start\")\n{\n}\n",
+        "steps.cpp",
+        request,
+        stepText)
+  }
+
+  /** amp-cucumber-cpp-runner and cwt-cucumber next to Cucumber-CPP (official installation page). */
+  private fun cppRunners() {
+    fun parsed(text: String) =
+        Language.CPP.adapter().parse(text).map { "${it.keyword} ${it.kind} ${it.pattern}" }
+    val amp =
+        """
+        #include "cucumber_cpp/Steps.hpp"
+        STEP("cucumber expression with an {int}", (std::int32_t arg)){
+        }
+        STEP(R"(^a (regular|unregular) expression$)", (const std::string& type)){
+        }
+        GIVEN(R"(ends with an anchor$)"){
+        }
+        PARAMETER(Flight, ("flight", "([A-Z]{3})-([A-Z]{3})", true), (const std::string& from, const std::string& to))
+        {
+          return Flight{ from, to };
+        }
+        STEP(R"({flight} has been delayed)", (const Flight& flight))
+        {
+        }
+        """
+            .trimIndent()
+    equal(
+        listOf(
+            "step CUCUMBER_EXPRESSION cucumber expression with an {int}",
+            "step REGEX ^a (regular|unregular) expression$",
+            "given REGEX ends with an anchor$",
+            "step CUCUMBER_EXPRESSION {flight} has been delayed"),
+        parsed(amp),
+        "amp: anchored patterns are regexes, the rest Cucumber Expressions")
+    check(
+        Language.CPP.adapter().parse(amp)[0].matches("cucumber expression with an 42"),
+        "amp: an {int} expression matches")
+    equal(
+        mapOf("flight" to "([A-Z]{3})-([A-Z]{3})"),
+        Language.CPP.adapter().parseParameterTypes(amp),
+        "amp: PARAMETER registers a type")
+    val delayed =
+        Language.CPP.adapter()
+            .parse(amp)[3]
+            .withCustomTypes(Language.CPP.adapter().parseParameterTypes(amp))
+    check(delayed.matches("LHR-CDG has been delayed"), "amp: custom type in an expression")
+    check(!delayed.matches("lhr has been delayed"), "amp: custom type regex applies")
+    val cwt =
+        """
+        #include "cucumber.hpp"
+        GIVEN(init_box, "An empty box")
+        {
+        }
+        WHEN(add_item, "I place {int} x {string} in it")
+        {
+          const std::size_t count = CUKE_ARG(1);
+        }
+        CUSTOM_PARAMETER(custom_parameter_date, "{date}", R"((\d{4})-(\d{2})-(\d{2}))", "a date")
+        {
+          return date{};
+        }
+        """
+            .trimIndent()
+    equal(
+        listOf(
+            "given CUCUMBER_EXPRESSION An empty box",
+            "when CUCUMBER_EXPRESSION I place {int} x {string} in it"),
+        parsed(cwt),
+        "cwt: GIVEN(name, expression)")
+    check(
+        Language.CPP.adapter().parse(cwt)[1].matches("I place 1 x \"apple\" in it"),
+        "cwt: expression matches")
+    equal(
+        mapOf("date" to "(\\d{4})-(\\d{2})-(\\d{2})"),
+        Language.CPP.adapter().parseParameterTypes(cwt),
+        "cwt: CUSTOM_PARAMETER registers a type")
+    // Without amp's include, GIVEN("...") stays a Cucumber-CPP regex.
+    equal(
+        listOf("given REGEX I have entered (\\d+)"),
+        parsed("#include <cucumber-cpp/autodetect.hpp>\nGIVEN(\"I have entered (\\\\d+)\") {\n}\n"),
+        "cucumber-cpp: patterns stay regexes")
+    check(
+        StepWords.mayContainSteps(Language.CPP, "PARAMETER(Flight, (\"flight\", \"x\", true), ())"),
+        "a file with only an amp parameter type is read")
+    val request = Snippets.request("When", "I place 3 x \"apple\" in it", false, false)
+    val ampSnippet =
+        Language.CPP.adapter()
+            .snippet(request, "#include \"cucumber_cpp/Steps.hpp\"\n", "steps.cpp")
+            .apply("#include \"cucumber_cpp/Steps.hpp\"\n")
+    check(
+        ampSnippet.contains(
+            "WHEN(\"I place {int} x {string} in it\", (std::int32_t arg0, const std::string& arg1))"),
+        "amp snippet:\n$ampSnippet")
+    val cwtSnippet = Language.CPP.adapter().snippet(request, cwt, "steps.cpp").apply(cwt)
+    check(
+        cwtSnippet.contains("WHEN(i_place_x_in_it, \"I place {int} x {string} in it\")") &&
+            cwtSnippet.contains("const int arg0 = CUKE_ARG(1);"),
+        "cwt snippet:\n$cwtSnippet")
   }
 
   private fun roundTrip(
@@ -2948,7 +3058,7 @@ object CoreTests {
           result.indexOf("#[when(") < result.indexOf("#[tokio::main]"),
           "Rust snippet before main:\n$result")
     }
-    if (language == Language.CPP) {
+    if (language == Language.CPP && fileText.contains("cucumber-cpp/")) {
       check(result.contains("REGEX_PARAM("), "C++ snippet declares regex parameters:\n$result")
     }
   }
