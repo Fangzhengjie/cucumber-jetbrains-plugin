@@ -10,14 +10,16 @@ import io.github.fangzhengjie.cucumber.core.StepDefinitionInfo
 import java.util.Locale
 
 /**
- * Reqnroll / SpecFlow: `[Given("...")]`, `[StepDefinition(@"...")]`. Like Reqnroll, a pattern that
+ * Reqnroll / SpecFlow: `[Given("...")]`, `[StepDefinition(@"...")]`; Xunit.Gherkin.Quick also has
+ * `[And("...")]` and `[But("...")]`, which bind steps of any keyword. Like Reqnroll, a pattern that
  * looks like a regex (anchors, `(.*)`, `\d`, ...) is a full-match regex; anything else is a
  * Cucumber Expression.
  */
 object CSharpAdapter : LanguageAdapter {
 
   private val ATTRIBUTE =
-      Regex("""(?:\[|,)\s*(?:[\w.]*\.)?(Given|When|Then|StepDefinition)(?:Attribute)?\s*\(\s*""")
+      Regex(
+          """(?:\[|,)\s*(?:[\w.]*\.)?(Given|When|Then|And|But|StepDefinition)(?:Attribute)?\s*\(\s*""")
   private val REGEX_HINT =
       Regex("""^\^|\${'$'}${'$'}|\(\.[*+]\??\)|\\[dwsDWSb]|\[\^|\(\?|\[[^\]]*-[^\]]*]""")
   private val BLOCK_NAMESPACE = Regex("""namespace\s+[\w.]+\s*\{""")

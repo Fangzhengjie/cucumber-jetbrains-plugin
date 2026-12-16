@@ -45,7 +45,7 @@ object StepDefinitionBlocks {
             listOf(
                 Head(
                     Regex(
-                        """\[\s*(?:[\w.]*\.)?(Given|When|Then|StepDefinition)(?:Attribute)?\s*\(\s*"""),
+                        """\[\s*(?:[\w.]*\.)?(Given|When|Then|And|But|StepDefinition)(?:Attribute)?\s*\(\s*"""),
                     Form.ANNOTATION))
         Language.RUST ->
             listOf(

@@ -40,12 +40,15 @@ data class StepDefinitionInfo(
    * Whether this definition may bind a step whose effective keyword (lower-case English `given` /
    * `when` / `then`, `And` / `But` / `*` already resolved) is `stepKeyword`; null means unknown.
    * Only [Language.keywordSensitive] frameworks look at it, and their generic `step` definitions
-   * (`@step`, `[StepDefinition]`) bind any keyword.
+   * (`@step`, `[StepDefinition]`) bind any keyword, as do `And` / `But` ones (Xunit.Gherkin.Quick's
+   * `[And]`, `[But]`), which no resolved keyword equals.
    */
   fun acceptsKeyword(stepKeyword: String?): Boolean =
       stepKeyword == null ||
           !language.keywordSensitive ||
           keyword == "step" ||
+          keyword == "and" ||
+          keyword == "but" ||
           keyword == stepKeyword
 
   /** [matches] and [acceptsKeyword] together. */
