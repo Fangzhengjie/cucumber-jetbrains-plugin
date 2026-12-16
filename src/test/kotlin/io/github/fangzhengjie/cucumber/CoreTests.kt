@@ -1,5 +1,6 @@
 package io.github.fangzhengjie.cucumber
 
+import io.github.fangzhengjie.cucumber.core.ControllerEndpoints
 import io.github.fangzhengjie.cucumber.core.CucumberMessages
 import io.github.fangzhengjie.cucumber.core.FeatureOutline
 import io.github.fangzhengjie.cucumber.core.GherkinDialects
@@ -18,6 +19,7 @@ import io.github.fangzhengjie.cucumber.core.Patterns
 import io.github.fangzhengjie.cucumber.core.RunResults
 import io.github.fangzhengjie.cucumber.core.Snippets
 import io.github.fangzhengjie.cucumber.core.StepArguments
+import io.github.fangzhengjie.cucumber.core.StepDefinitionBlocks
 import io.github.fangzhengjie.cucumber.core.StepDefinitionInfo
 import io.github.fangzhengjie.cucumber.core.StepTextTemplates
 import io.github.fangzhengjie.cucumber.core.StepWords
@@ -79,6 +81,7 @@ object CoreTests {
     cucumberMessages()
     runCommands()
     localizedStructure()
+    controllerEndpoints()
     ReviewFixTests.run()
     var expectProject = false
     for (arg in args) {
@@ -1618,6 +1621,240 @@ object CoreTests {
         "[FEATURE, SCENARIO_OUTLINE, STEP, STEP, EXAMPLES]",
         GherkinOutline.parse(de).all().map { it.kind }.toString(),
         "de structure")
+  }
+
+  // --- feature: controllers --------------------------------------------------
+
+  private fun endpoints(language: Language, text: String): List<String> =
+      ControllerEndpoints.parse(language, text).map { endpoint ->
+        endpoint.methods.joinToString(",").ifEmpty { "*" } +
+            " " +
+            endpoint.path +
+            " @" +
+            text.substring(endpoint.offset, endpoint.end)
+      }
+
+  private fun calls(
+      endpoints: List<ControllerEndpoints.Endpoint>,
+      references: List<ControllerEndpoints.PathReference>,
+  ): List<String> =
+      endpoints
+          .filter { endpoint -> references.any { endpoint.matches(it) } }
+          .map { it.methods.joinToString(",") + " " + it.path }
+
+  private fun controllerEndpoints() {
+    val java =
+        """
+        @RestController
+        @RequestMapping("/api/users")
+        public class UserController {
+          // @GetMapping("/commented")
+          @GetMapping("/{id}")
+          public User get(@PathVariable("id") Long id) { return null; }
+
+          @PostMapping
+          @ResponseStatus(HttpStatus.CREATED)
+          public User create(@RequestBody User u) { return u; }
+
+          @RequestMapping(value = {"/search", "/find"}, method = RequestMethod.GET)
+          public List<User> search() { return "@GetMapping(\"/x\")" == null ? null : null; }
+
+          @DeleteMapping(Paths.REMOVE)
+          public void remove() {}
+
+          @GetMapping("/files/**")
+          public void files() {}
+        }
+        """
+            .trimIndent()
+    equal(
+        listOf(
+            "GET /api/users/{id} @\"/{id}\"",
+            "POST /api/users @@PostMapping",
+            "GET /api/users/search @\"/search\"",
+            "GET /api/users/find @\"/find\"",
+            "GET /api/users/files/** @\"/files/**\""),
+        endpoints(Language.JAVA, java),
+        "controllers: Spring endpoints in Java with the class prefix")
+    equal(
+        listOf("GET,DELETE /v1/{id} @\"{id}\"", "* /v1/all @\"all\""),
+        endpoints(
+            Language.KOTLIN,
+            """
+            @RestController
+            @RequestMapping(path = ["/v1", "/v2"])
+            class OrderController(private val service: OrderService) {
+              @RequestMapping(value = ["{id}"], method = [RequestMethod.GET, RequestMethod.DELETE])
+              fun one(@PathVariable id: Long) = service.find(id)
+
+              @RequestMapping("all")
+              fun all() = service.all()
+            }
+            """
+                .trimIndent()),
+        "controllers: Kotlin arrays, the first class path, explicit methods")
+    equal(
+        listOf("GET /items @@GET", "PUT /items/{id: [0-9]+} @\"{id: [0-9]+}\""),
+        endpoints(
+            Language.JAVA,
+            """
+            @Path("/items")
+            public class ItemResource {
+              @GET
+              public List<Item> all() { return null; }
+              @PUT @Path("{id: [0-9]+}") @Consumes("application/json")
+              public void put(@PathParam("id") long id) {}
+              @Path("sub")
+              public SubResource sub() { return null; }
+            }
+            """
+                .trimIndent()),
+        "controllers: JAX-RS verbs, method paths and sub-resource locators")
+    equal(
+        listOf("GET /cats/{} @':id'".replace("{}", ":id"), "POST /cats @@Post"),
+        endpoints(
+            Language.JAVASCRIPT,
+            """
+            @Controller('cats')
+            export class CatsController {
+              @Get(':id')
+              findOne(@Param('id') id: string) { return `cat ${'$'}{id}`; }
+              @Post()
+              create(@Body() dto: CreateCatDto) {}
+            }
+            """
+                .trimIndent()),
+        "controllers: NestJS controller prefix and decorators")
+    equal(
+        listOf("GET /hello/{name} @\"/{name}\""),
+        endpoints(
+            Language.JAVA,
+            """
+            @Controller("/hello")
+            public class HelloController {
+              @Get("/{name}") public String hi(String name) { return name; }
+            }
+            """
+                .trimIndent()),
+        "controllers: Micronaut controller path")
+    equal(
+        listOf("GET /x @\"/x\""),
+        endpoints(
+            Language.JAVA,
+            """
+            @Controller("userController")
+            public class C { @GetMapping("/x") String x() { return ""; } }
+            """
+                .trimIndent()),
+        "controllers: Spring's @Controller bean name is no path")
+    equal(
+        emptyList<String>(),
+        endpoints(
+            Language.JAVA,
+            """
+            @RequestMapping(Api.BASE)
+            public class C { @GetMapping("/x") String x() { return ""; } }
+            """
+                .trimIndent()),
+        "controllers: a class path given by a constant hides its endpoints")
+    equal(
+        emptyList<String>(),
+        endpoints(Language.PYTHON, "@app.get('/x')\ndef x(): pass"),
+        "controllers: unsupported language")
+
+    val users = ControllerEndpoints.parse(Language.JAVA, java)
+    equal(
+        listOf("GET /api/users/{id}"),
+        calls(
+            users,
+            ControllerEndpoints.inCode(
+                Language.JAVA, "mockMvc.perform(get(\"/api/users/\" + id)).andExpect(ok());")),
+        "references: MockMvc get with a concatenated id")
+    equal(
+        listOf("POST /api/users"),
+        calls(
+            users,
+            ControllerEndpoints.inCode(
+                Language.JAVA,
+                "rest.postForEntity(\"http://localhost:\" + port + \"/api/users\", u, User.class);")),
+        "references: absolute URL built by concatenation, method from postForEntity")
+    equal(
+        listOf("GET /api/users/{id}"),
+        calls(
+            users,
+            ControllerEndpoints.inCode(
+                Language.KOTLIN, "client.get().uri(\"/api/users/\$id?full=true\").exchange()")),
+        "references: Kotlin template, query string, WebTestClient get().uri(")
+    equal(
+        listOf("GET /api/users/{id}"),
+        calls(
+            users,
+            ControllerEndpoints.inCode(
+                Language.JAVA, "send(HttpMethod.GET, String.format(\"/api/users/%d\", id));")),
+        "references: String.format placeholder and an upper-case method in the body")
+    equal(
+        listOf("GET /api/users/{id}"),
+        calls(users, ControllerEndpoints.inCode(Language.RUBY, "get \"/api/users/#{id}\"")),
+        "references: Ruby interpolation and a get call without parentheses")
+    equal(
+        emptyList<String>(),
+        calls(users, ControllerEndpoints.inCode(Language.JAVA, "// get(\"/api/users/1\")\nx();")),
+        "references: comments are skipped")
+    equal(
+        listOf("GET /api/users/{id}"),
+        calls(users, ControllerEndpoints.inStepText("I send a GET request to \"/api/users/42\"")),
+        "references: step text with method and quoted path")
+    equal(
+        listOf("POST /api/users"),
+        calls(users, ControllerEndpoints.inStepText("I post the user to /api/users.")),
+        "references: lower-case method word, trailing period")
+    equal(
+        listOf("GET /api/users/{id}"),
+        calls(users, ControllerEndpoints.inStepText("I open /api/users/<name>")),
+        "references: an Outline parameter only matches a variable segment; unknown method")
+    equal(
+        listOf("GET /api/users/{id}", "GET /api/users/search"),
+        calls(users, ControllerEndpoints.inStepText("I open /api/users/search")),
+        "references: a literal segment matches a literal or a variable")
+    equal(
+        listOf("GET /api/users/files/**"),
+        calls(users, ControllerEndpoints.inStepText("I GET \"/api/users/files/a/b.txt\"")),
+        "references: ** matches several segments")
+    equal(
+        emptyList<String>(),
+        ControllerEndpoints.inStepText("a ratio of 1/2 and/or \"/{id}\""),
+        "references: no path in prose, and no all-variable path")
+    val steps =
+        """
+        public class UserSteps {
+          @When("I create a user")
+          public void create() throws Exception {
+            mvc.perform(post("/api/users").content("{}"));
+          }
+
+          @When("I fetch user {int}")
+          public void fetch(int id) throws Exception {
+            mvc.perform(get("/api/users/{id}", id));
+          }
+        }
+        """
+            .trimIndent()
+    val bodies =
+        JvmAdapter.JAVA.parse(steps).map { info ->
+          val block = StepDefinitionBlocks.find(Language.JAVA, steps, info.offset)!!
+          info.pattern to
+              calls(users, ControllerEndpoints.inCode(Language.JAVA, steps, block.start, block.end))
+        }
+    equal(
+        listOf(
+            "I create a user" to listOf("POST /api/users"),
+            "I fetch user {int}" to listOf("GET /api/users/{id}")),
+        bodies,
+        "references: each step definition's own source")
+    equal(
+        "/a/b",
+        ControllerEndpoints.join("/a/", "/b/"),
+        "controllers: joining class and method paths")
   }
 
   private fun ctrlHoverLiteralRanges() {

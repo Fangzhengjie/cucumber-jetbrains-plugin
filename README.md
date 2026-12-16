@@ -87,6 +87,25 @@ Works in any language, even in files the IDE only knows as plain text:
   another step annotation lose only their annotation, and ones whose extent is unclear (e.g. Kotlin
   expression bodies, `[Given("a"), When("b")]`) are left alone and reported.
 
+## Controller endpoints
+
+Web controller endpoints link to the feature steps that call them:
+
+- A Cucumber gutter icon marks each endpoint that feature steps call (the tooltip gives the method,
+  path and count); click it to open the step (or choose among several). Ctrl+click / Ctrl+B on the
+  endpoint's path string and *Find Step Usages* on the endpoint do the same.
+- Endpoints: Spring MVC / WebFlux (`@RequestMapping`, `@GetMapping`, `@PostMapping`, ...), JAX-RS
+  (`@Path` with `@GET`, ...) and Micronaut (`@Controller("/x")` with `@Get`, ...) in Java, Kotlin,
+  Groovy and Scala, and NestJS (`@Controller('x')` with `@Get(':id')`, ...) in JavaScript /
+  TypeScript. A class-level mapping prefixes its methods' paths.
+- A step calls an endpoint when its text has the request path (`When I GET "/api/users/42"`) or when
+  a step definition it uses has it in a string literal (`mvc.perform(get("/api/users/" + id))`,
+  `"/api/users/%d"`, `"/api/users/$id"`, `` `/users/${id}` ``, full URLs). Path variables match any
+  value; a variable in the call (`+ id`, `<param>`) only matches a path variable. The HTTP method is
+  compared when both sides tell it (`get(...)`, `postForEntity(...)`, `GET` in the text).
+- Like step definitions this is text based: paths in constants, helper classes or a context path /
+  base path configured elsewhere are not resolved.
+
 ## Cucumber tool window
 
 The tool window on the right lists feature files with their scenarios and steps; double-click an

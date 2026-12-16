@@ -13,7 +13,7 @@ import io.github.fangzhengjie.cucumber.core.Language
 import io.github.fangzhengjie.cucumber.feature.FeatureFile
 import io.github.fangzhengjie.cucumber.feature.FeatureStep
 
-/** What the caret is on: a step in a feature file, or a step definition in code. */
+/** What the caret is on: a step in a feature file, a step definition or a controller endpoint. */
 internal object StepAtCaret {
 
   fun featureStep(editor: Editor, file: PsiFile): FeatureStep? {
@@ -52,7 +52,8 @@ internal object StepAtCaret {
 
 /**
  * Lists the feature steps using the step definition at the caret (or, in a feature file, the
- * definitions of the step at the caret) in a popup.
+ * definitions of the step at the caret; on a web controller endpoint, the steps calling it) in a
+ * popup.
  */
 class FindStepUsagesAction : AnAction(), DumbAware {
 
@@ -72,22 +73,41 @@ class FindStepUsagesAction : AnAction(), DumbAware {
     val project = event.project ?: return
     val editor = event.getData(CommonDataKeys.EDITOR) ?: return
     val file = event.getData(CommonDataKeys.PSI_FILE) ?: return
-    val usages = stepReadAction(project, STEP_INDEX_PROGRESS) { usages(editor, file) }
-    if (usages == null) {
-      HintManager.getInstance().showInformationHint(editor, "No Cucumber step definition here")
+    val found = stepReadAction(project, STEP_INDEX_PROGRESS) { usages(editor, file) }
+    if (found == null) {
+      HintManager.getInstance()
+          .showInformationHint(editor, "No Cucumber step definition or controller endpoint here")
       return
     }
-    StepUsagesPopup.show(project, usages, "Step Usages", editor, null)
+    val (usages, endpoint) = found
+    if (endpoint) {
+      StepUsagesPopup.show(
+          project,
+          usages,
+          "Feature Steps Calling This Endpoint",
+          editor,
+          null,
+          "No feature step calls this endpoint")
+    } else {
+      StepUsagesPopup.show(project, usages, "Step Usages", editor, null)
+    }
   }
 
-  private fun usages(editor: Editor, file: PsiFile): List<StepUsageIndex.Usage>? {
+  /** The usages at the caret, and whether they are those of a controller endpoint. */
+  private fun usages(editor: Editor, file: PsiFile): Pair<List<StepUsageIndex.Usage>, Boolean>? {
     val all = StepUsageIndex.get(file.project)
     val step = StepAtCaret.featureStep(editor, file)
     if (step != null) {
       val definitions = all.index.matching(step)
-      return if (definitions.isEmpty()) null else definitions.flatMap { all.of(it) }.distinct()
+      return if (definitions.isEmpty()) null
+      else definitions.flatMap { all.of(it) }.distinct() to false
     }
-    val definition = StepAtCaret.definition(editor, file, all) ?: return null
-    return all.of(definition)
+    StepAtCaret.definition(editor, file, all)?.let {
+      return all.of(it) to false
+    }
+    val endpoint =
+        ControllerEndpointIndex.endpointNear(
+            file, editor.document.immutableCharSequence, editor.caretModel.offset) ?: return null
+    return ControllerEndpointIndex.get(file.project).of(endpoint) to true
   }
 }
