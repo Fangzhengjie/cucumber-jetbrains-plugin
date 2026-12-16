@@ -1133,6 +1133,38 @@ object CoreTests {
     check(two.matches(TagExpressions.parse("@e1")), "outline: examples tag matches")
     check(!one.matches(TagExpressions.parse("@e1")), "outline: examples tag not inherited")
     check(one.matches(TagExpressions.parse("@f and not @s2")), "outline: feature tag inherited")
+    // Official descriptions.feature: an Examples section may have a description (with comments)
+    // before its header row; its rows still run one by one with the Examples tags.
+    val described =
+        FeatureOutline.parse(
+            """
+            |Feature: D
+            |  Scenario Outline: with a description
+            |  This is a scenario outline description
+            |    Given the <foo>
+            |
+            |  @mobile
+            |  Examples: examples with description
+            |  This is an examples description
+            |  # comment
+            |  over two lines
+            |    | foo |
+            |    | bar |
+            |    | baz |
+            |
+            |  Scenario: after
+            |    Given x
+            |"""
+                .trimMargin())
+    equal(
+        listOf(12, 13),
+        described.scenarios[0].examples.map { it.line },
+        "outline: rows after an examples description")
+    equal(
+        setOf("@mobile"),
+        described.scenarios[0].examples.firstOrNull()?.tags,
+        "outline: examples tags survive the description")
+    equal(listOf(15), described.scenarios.drop(1).map { it.line }, "outline: next scenario")
     equal(
         FeatureOutline.Target(0, "F", true),
         FeatureOutline.targetAt(outline, 4),
