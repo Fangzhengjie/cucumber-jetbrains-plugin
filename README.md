@@ -177,8 +177,10 @@ view, or expand / collapse the tree.
 | C#* | Reqnroll / SpecFlow, Xunit.Gherkin.Quick | `[Given("…")]`, `[StepDefinition(@"…")]`, `[And("…")]`, `[But("…")]`, raw `"""…"""` | regex-looking patterns or Cucumber Expression |
 
 Cucumber Expressions support `{int}`, `{float}`, `{word}`, `{string}`, `{}` and the numeric types,
-optional text `request(s)`, alternation `on/off` and `\` escapes. Commented-out definitions are
-ignored. The unmarked rows track Cucumber-maintained projects. The starred Rust, Python and C#
+optional text `request(s)`, alternation `on/off` and `\` escapes. Custom parameter types are read from
+cucumber-jvm `@ParameterType` and `ParameterType("name", "regex", …)` lambdas (Java, Kotlin, Scala),
+cucumber-js `defineParameterType` and cucumber-ruby `ParameterType(name:, regexp:)`. Commented-out
+definitions are ignored. The unmarked rows track Cucumber-maintained projects. The starred Rust, Python and C#
 adapters (and the second C++ and Go rows) support community-maintained frameworks.
 
 ## Build
