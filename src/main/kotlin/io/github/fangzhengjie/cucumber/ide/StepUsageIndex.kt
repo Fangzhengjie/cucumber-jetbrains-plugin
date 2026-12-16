@@ -5,6 +5,7 @@ import com.intellij.openapi.roots.ProjectRootModificationTracker
 import com.intellij.openapi.util.Key
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
 import com.intellij.psi.util.CachedValue
@@ -211,6 +212,19 @@ object StepUsageIndex {
       byFile.getOrPut(file) { ArrayList() }.add(definition)
     }
     return Usages(index, steps, byDefinition, byFile, allTags)
+  }
+
+  /** Navigation targets for `usages`: their feature step elements (or the leaf at the step). */
+  fun featureStepTargets(project: Project, usages: List<Usage>): Array<PsiElement> {
+    val psiManager = PsiManager.getInstance(project)
+    return usages
+        .mapNotNull { usage ->
+          val featureFile = psiManager.findFile(usage.file) ?: return@mapNotNull null
+          val leaf = featureFile.findElementAt(usage.textOffset) ?: return@mapNotNull null
+          PsiTreeUtil.getParentOfType(leaf, FeatureStep::class.java, false) ?: leaf
+        }
+        .distinct()
+        .toTypedArray()
   }
 
   /**

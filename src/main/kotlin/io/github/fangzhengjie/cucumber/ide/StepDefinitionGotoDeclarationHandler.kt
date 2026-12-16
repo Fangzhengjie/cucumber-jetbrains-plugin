@@ -4,13 +4,10 @@ import com.intellij.codeInsight.navigation.actions.GotoDeclarationHandler
 import com.intellij.openapi.editor.Editor
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
-import com.intellij.psi.PsiManager
-import com.intellij.psi.util.PsiTreeUtil
 import io.github.fangzhengjie.cucumber.core.Language
 import io.github.fangzhengjie.cucumber.core.LiteralRanges
 import io.github.fangzhengjie.cucumber.core.StepRename
 import io.github.fangzhengjie.cucumber.feature.FeatureFile
-import io.github.fangzhengjie.cucumber.feature.FeatureStep
 
 /**
  * Ctrl+click / Ctrl+B on a step definition's pattern literal in code (any language, including files
@@ -52,13 +49,7 @@ class StepDefinitionGotoDeclarationHandler : GotoDeclarationHandler {
             leafRange.startOffset, leafRange.endOffset, definition.info.offset, literalEnd)) {
       return null
     }
-    val psiManager = PsiManager.getInstance(project)
-    val targets =
-        usages.of(definition).mapNotNull { usage ->
-          val featureFile = psiManager.findFile(usage.file) ?: return@mapNotNull null
-          val leaf = featureFile.findElementAt(usage.textOffset) ?: return@mapNotNull null
-          PsiTreeUtil.getParentOfType(leaf, FeatureStep::class.java, false) ?: leaf
-        }
-    return if (targets.isEmpty()) null else targets.distinct().toTypedArray()
+    val targets = StepUsageIndex.featureStepTargets(project, usages.of(definition))
+    return if (targets.isEmpty()) null else targets
   }
 }
