@@ -33,7 +33,9 @@ object StepWords {
         Language.KOTLIN,
         Language.GROOVY,
         Language.SCALA -> JVM
-        Language.CPP -> setOf("GIVEN", "WHEN", "THEN", "AND", "BUT", "STEP")
+        // "PARAMETER" / "CUSTOM_PARAMETER": amp / cwt parameter type registrations.
+        Language.CPP ->
+            setOf("GIVEN", "WHEN", "THEN", "AND", "BUT", "STEP", "PARAMETER", "CUSTOM_PARAMETER")
         Language.CSHARP ->
             setOf(
                 "Given",

@@ -71,7 +71,12 @@ object StepDefinitionBlocks {
                     Regex("""(?<![\w.])(?:[A-Za-z_]\w*\s*\.\s*)+(Step|Given|When|Then)\s*\(\s*"""),
                     Form.CALL))
         Language.CPP ->
-            listOf(Head(Regex("""(?<!\w)(GIVEN|WHEN|THEN|AND|BUT|STEP)\s*\(\s*"""), Form.CALL))
+            // cwt-cucumber's macros take a function name before the expression.
+            listOf(
+                Head(
+                    Regex(
+                        """(?<!\w)(GIVEN|WHEN|THEN|AND|BUT|STEP)\s*\(\s*(?:[A-Za-z_]\w*\s*,\s*)?"""),
+                    Form.CALL))
         Language.RUBY ->
             listOf(
                 Head(
