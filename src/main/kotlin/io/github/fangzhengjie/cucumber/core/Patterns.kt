@@ -72,6 +72,10 @@ object Patterns {
    * `@ParameterType` / `defineParameterType`) wins over the built-in types and may even replace
    * one; its regex is wrapped so the parameter stays exactly one capture group. An unknown type
    * matches anything.
+   *
+   * `{float}` is the official cucumber-expressions regex: an optional sign, no trailing `.` and an
+   * upper-case `E` exponent only. Cucumber-JVM additionally accepts its locale's digit grouping
+   * (`1,000.1`, or `1.000,1` in French); the locale is runtime configuration, so it is left out.
    */
   private fun expressionParameter(type: String, customTypes: Map<String, String>): String =
       customTypes[type]?.let { "((?:$it))" }
@@ -83,7 +87,7 @@ object Patterns {
             "biginteger" -> "(-?\\d+)"
             "float",
             "double",
-            "bigdecimal" -> "(-?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?)"
+            "bigdecimal" -> "([-+]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:E[-+]?\\d+)?)"
             "word" -> "([^\\s]+)"
             "string" -> "(\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*')"
             else -> "(.*)"

@@ -2586,6 +2586,18 @@ object CoreTests {
             .matcher("pay -1.5 EUR")
             .find(),
         "expression float word")
+    // {float} as documented and in the official test data: optional sign, upper-case E only.
+    val float = Pattern.compile(Patterns.cucumberExpression("{float}"))
+    for (text in
+        listOf("3.141593", "+3.141593", "-9.2", ".8", "1.5E3", "1.5E-3", "+1.5E+3", "71")) check(
+        float.matcher(text).matches(), "{float} matches `$text`")
+    for (text in listOf("1.5e3", "3.", "-", "+", ".", "1,000")) check(
+        !float.matcher(text).matches(), "{float} does not match `$text`")
+    check(
+        Pattern.compile(Patterns.cucumberExpression("{double} and {bigdecimal}"))
+            .matcher("+2.5 and 1E2")
+            .matches(),
+        "{double} and {bigdecimal} match like {float}")
     check(
         Pattern.compile(Patterns.cucumberExpression("total is {}"))
             .matcher("total is anything")
