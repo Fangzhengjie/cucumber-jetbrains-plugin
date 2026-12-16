@@ -89,11 +89,14 @@ Works in any language, even in files the IDE only knows as plain text:
 
 ## Controller endpoints
 
-Web controller endpoints link to the feature steps that call them:
+Web controller endpoints and the feature steps that call them link both ways:
 
 - A Cucumber gutter icon marks each endpoint that feature steps call (the tooltip gives the method,
   path and count); click it to open the step (or choose among several). Ctrl+click / Ctrl+B on the
   endpoint's path string and *Find Step Usages* on the endpoint do the same.
+- Back the other way, a web gutter icon on each feature step that calls endpoints opens the
+  controller method (or chooses among several). *Go to Controller Endpoint* (editor context menu)
+  does the same for the feature step at the caret, or for the step definition at the caret in code.
 - Endpoints: Spring MVC / WebFlux (`@RequestMapping`, `@GetMapping`, `@PostMapping`, ...), JAX-RS
   (`@Path` with `@GET`, ...) and Micronaut (`@Controller("/x")` with `@Get`, ...) in Java, Kotlin,
   Groovy and Scala, and NestJS (`@Controller('x')` with `@Get(':id')`, ...) in JavaScript /
