@@ -44,4 +44,16 @@ class FeatureLexerTest {
     assertTrue(FeatureTokenTypes.STEP_KEYWORD in types, "zh step keyword")
     assertEquals(0, types.count { it == TokenType.BAD_CHARACTER }, "bad characters")
   }
+
+  @Test
+  fun descriptionLinesStartingWithALowerCaseKeywordAreText() {
+    val tokens = lex("Feature: f\n  but only admins can see it\n  Scenario: s\n    Given a step\n")
+    assertEquals(
+        listOf("Given"),
+        tokens.filter { it.first == FeatureTokenTypes.STEP_KEYWORD }.map { it.second },
+        "only the real step keyword")
+    assertTrue(
+        tokens.any { it.first == FeatureTokenTypes.TEXT && it.second.startsWith("but only") },
+        "the description line is text")
+  }
 }
