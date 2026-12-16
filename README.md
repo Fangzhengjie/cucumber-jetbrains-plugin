@@ -44,6 +44,9 @@ standard library is provided by the IDE at run time.
 - **Quick documentation** (Ctrl+Q / hover) on a step shows the matching definition(s), file:line,
   language and argument values (e.g. `{int} = 42`); an undefined step that only fails because of an
   argument type says so.
+- **Invalid Cucumber Expressions**: a step bound to a definition Cucumber would reject (an empty
+  optional `()`, `a//b`, an unanchored regex like `I have (\d+) cukes`, ...) is reported with
+  Cucumber's own message, as Cucumber fails to start with such a definition.
 - Colors: *Settings | Editor | Color Scheme | Cucumber*.
 
 ## Step definitions in code
