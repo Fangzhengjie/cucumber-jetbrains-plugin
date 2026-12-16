@@ -4,6 +4,7 @@ import io.github.fangzhengjie.cucumber.core.HookInfo
 import io.github.fangzhengjie.cucumber.core.Language
 import io.github.fangzhengjie.cucumber.core.LanguageAdapter
 import io.github.fangzhengjie.cucumber.core.Literals
+import io.github.fangzhengjie.cucumber.core.ParameterTypeSpec
 import io.github.fangzhengjie.cucumber.core.PatternKind
 import io.github.fangzhengjie.cucumber.core.Patterns
 import io.github.fangzhengjie.cucumber.core.Snippets
@@ -19,7 +20,58 @@ object RubyAdapter : LanguageAdapter {
   override fun language(): Language = Language.RUBY
 
   override fun mayContainSteps(text: CharSequence): Boolean =
-      CALL.containsMatchIn(text) || HOOK.containsMatchIn(text)
+      CALL.containsMatchIn(text) ||
+          HOOK.containsMatchIn(text) ||
+          PARAMETER_TYPE.containsMatchIn(text)
+
+  /** `ParameterType(name: 'person', regexp: /[A-Z][a-z]+/, transformer: ...)`. */
+  private val PARAMETER_TYPE = Regex("""(?<![\w.:])ParameterType\s*\(""")
+
+  override fun parseParameterTypes(text: String): Map<String, String> =
+      parseParameterTypeSpecs(text).associate { it.name to it.regex }
+
+  /**
+   * cucumber-ruby's `ParameterType(...)` registrations: the `name:` and `regexp:` keyword arguments
+   * (or `:name =>` hash keys), with the optional `use_for_snippets:` and
+   * `prefer_for_regexp_match:`.
+   */
+  override fun parseParameterTypeSpecs(text: String): List<ParameterTypeSpec> {
+    val specs = ArrayList<ParameterTypeSpec>()
+    val matches = PARAMETER_TYPE.findAll(text).toList()
+    for ((index, m) in matches.withIndex()) {
+      if (Literals.inComment(text, m.range.first, "#", false, false, false)) {
+        continue
+      }
+      val end = matches.getOrNull(index + 1)?.range?.first ?: text.length
+      val region = text.substring(0, end)
+      val name = keyLiteral(region, m.range.last, "name") ?: continue
+      val regexp = keyLiteral(region, m.range.last, "regexp") ?: continue
+      specs.add(
+          ParameterTypeSpec(
+              name,
+              regexp,
+              preferForRegexMatch =
+                  keyBoolean(region, m.range.last, "prefer_for_regexp_match") ?: false,
+              useInSnippets = keyBoolean(region, m.range.last, "use_for_snippets") ?: true))
+    }
+    return specs
+  }
+
+  private fun key(name: String) = Regex("""(?:\b$name:|:$name\s*=>)\s*""")
+
+  private fun keyLiteral(text: String, from: Int, name: String): String? {
+    val m = key(name).find(text, from) ?: return null
+    return Literals.ruby(text, m.range.last + 1)?.value
+  }
+
+  private fun keyBoolean(text: String, from: Int, name: String): Boolean? {
+    val m = key(name).find(text, from) ?: return null
+    return when {
+      text.startsWith("true", m.range.last + 1) -> true
+      text.startsWith("false", m.range.last + 1) -> false
+      else -> null
+    }
+  }
 
   /** cucumber-ruby's `Before('@tag') do`, `After`, `Around` and `AfterStep` blocks. */
   override fun parseHooks(text: String): List<HookInfo> {

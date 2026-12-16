@@ -599,7 +599,52 @@ object CoreTests {
         "escaped brace kept: $escaped")
   }
 
+  /** Every registration form of the official configuration page. */
+  private fun documentedParameterTypeRegistrations() {
+    for ((language, text) in
+        listOf(
+            Language.JAVA to
+                "ParameterType(\"book\", \"[A-Z][a-z]+\", (String bookName) -> new Book(bookName));",
+            Language.KOTLIN to
+                "ParameterType(\"book\", \"[A-Z][a-z]+\") { s : String ->\n  Book(s)\n}",
+            Language.SCALA to
+                "ParameterType(\"book\", \"[A-Z][a-z]+\") { bookName: String =>\n  Book(bookName)\n}",
+            Language.RUBY to
+                "ParameterType(\n  name: 'book',\n  regexp: /[A-Z][a-z]+/,\n  transformer: -> (name) { Book.new(name) }\n)")) {
+      val types = language.adapter().parseParameterTypes(text)
+      equal(mapOf("book" to "[A-Z][a-z]+"), types, "parameter type registration: ${language.name}")
+      check(
+          language.adapter().mayContainSteps(text), "a ${language.name} registration file is read")
+      check(
+          StepWords.mayContainSteps(language, text),
+          "a ${language.name} registration passes the word filter")
+      val step =
+          StepDefinitionInfo.of(
+                  language,
+                  "given",
+                  PatternKind.CUCUMBER_EXPRESSION,
+                  "I read {book}",
+                  Patterns.cucumberExpression("I read {book}"),
+                  0)
+              .withCustomTypes(types)
+      check(step.matches("I read Dune"), "${language.name}: the registered regex matches")
+      check(!step.matches("I read dune"), "${language.name}: the registered regex restricts")
+    }
+    val ruby =
+        RubyAdapter.parseParameterTypeSpecs(
+            "ParameterType(:name => 'color', :regexp => /red|blue/, use_for_snippets: false,\n" +
+                "  prefer_for_regexp_match: true, transformer: ->(s) { s })")
+    equal(
+        listOf(ParameterTypeSpec("color", "red|blue", null, true, false)),
+        ruby,
+        "ruby parameter type: hash keys and snippet properties")
+    check(
+        JvmAdapter.JAVA.parseParameterTypes("void x() { log(ParameterType.class); }").isEmpty(),
+        "a ParameterType reference that is no registration")
+  }
+
   private fun customParameterTypes() {
+    documentedParameterTypeRegistrations()
     val types = mapOf("color" to "red|green|blue", "ordinal" to "\\d+(?:st|nd|rd|th)")
     val expression = Patterns.cucumberExpression("I have {color} eyes", types)
     check(Pattern.compile(expression).matcher("I have red eyes").matches(), "custom type matches")

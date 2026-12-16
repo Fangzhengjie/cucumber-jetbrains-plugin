@@ -27,6 +27,7 @@ class JvmAdapter private constructor(private val language: Language) : LanguageA
       StepWords.containsCall(text.toString(), CALL_WORDS, ".@$") ||
           ANNOTATION.containsMatchIn(text) ||
           PARAMETER_TYPE.containsMatchIn(text) ||
+          LAMBDA_PARAMETER_TYPE.containsMatchIn(text) ||
           HOOK.containsMatchIn(text) ||
           LAMBDA_HOOK.containsMatchIn(text)
 
@@ -73,8 +74,26 @@ class JvmAdapter private constructor(private val language: Language) : LanguageA
           ParameterTypeSpec(
               type.name, type.regex, null, type.preferForRegexMatch, type.useForSnippets))
     }
+    for (m in LAMBDA_PARAMETER_TYPE.findAll(text)) {
+      if (Literals.inComment(text, m.range.first, "//", true, false, language == Language.GROOVY)) {
+        continue
+      }
+      val open = text.indexOf('(', m.range.first)
+      val close = matchingParen(text, open) ?: continue
+      val arguments = splitArguments(text.substring(open + 1, close)).map { it.trim() }
+      val name = arguments.getOrNull(0)?.let { stringLiteral(it) } ?: continue
+      val regex = arguments.getOrNull(1)?.let { stringLiteral(it) } ?: continue
+      specs.putIfAbsent(name, ParameterTypeSpec(name, regex))
+    }
     return specs.values.toList()
   }
+
+  /**
+   * The lambda registration of cucumber-java8, Kotlin and Scala (`ParameterType("book", ".*",
+   * transformer)`, `ParameterType("book", ".*") { ... }`): name and regex are the first two
+   * arguments.
+   */
+  private val LAMBDA_PARAMETER_TYPE = Regex("""(?<![\w.@${'$'}])ParameterType\s*\(\s*(?=")""")
 
   /** The `@ParameterType(...)` annotation, [open] the offset of its opening parenthesis. */
   private fun parameterType(text: String, open: Int): ParameterType? {
