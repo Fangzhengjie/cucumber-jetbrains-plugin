@@ -508,6 +508,23 @@ object CoreTests {
     val text = "@a @b-c # @comment\nFeature: f\n  \"\"\"\n  @doc\n  \"\"\"\n  @d\n  Scenario: s\n"
     equal(listOf("@a", "@b-c", "@d"), Tags.find(text).map { it.name }, "tags")
     equal(text.lastIndexOf("@d"), Tags.find(text)[2].start, "tag offset")
+    // Official tags.feature: joined tags are separate; a `#` without a space before it is part of
+    // the tag.
+    val joined = "@joined_tag3@joined_tag4 @comment_tag#2 #a comment\nFeature: f\n"
+    equal(
+        listOf("@joined_tag3", "@joined_tag4", "@comment_tag#2"),
+        Tags.find(joined).map { it.name },
+        "tags: joined tags")
+    equal(
+        setOf("@joined_tag3", "@joined_tag4", "@comment_tag#2"),
+        FeatureOutline.parse(joined + "  Scenario: s\n    Given x\n").scenarios[0].tags,
+        "outline: joined tags")
+    // Official padded_example.feature: cells are trimmed of non-breaking spaces and tabs too.
+    val padded = "  |  \u00A0\tred \u00A0\t|  blue |"
+    equal(
+        listOf("red", "blue"),
+        Outlines.row(padded, 0, padded.length).map { it.text },
+        "cells: padding")
   }
 
   private fun stepArguments() {
