@@ -1,9 +1,11 @@
 package io.github.fangzhengjie.cucumber.core
 
 /**
- * A hook — cucumber-js `Before`/`After`/`BeforeAll`/`AfterAll`/`AfterSteps`, cucumber-jvm
- * `@Before`/`@After`/`@BeforeAll`/`@AfterAll`, behave `@before`/`@after`, cucumber-ruby
- * `Before`/`After` — with the tag expression selecting the scenarios it runs for.
+ * A hook — cucumber-js `Before`/`After`/`BeforeStep`/`AfterStep`/`BeforeAll`/`AfterAll`,
+ * cucumber-jvm `@Before`/`@After`/`@BeforeStep`/`@AfterStep`/`@BeforeAll`/`@AfterAll` and tagged
+ * lambda hooks (`Before("@tag", ...)`), behave `@before`/`@after`, cucumber-ruby
+ * `Before`/`After`/`Around`/`AfterStep` — with the tag expression selecting the scenarios it runs
+ * for.
  *
  * @property keyword the hook keyword as written (`Before`, `before`, ...)
  * @property tags the tag expression selecting scenarios; blank when the hook selects none

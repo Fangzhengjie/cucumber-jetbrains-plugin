@@ -2749,6 +2749,51 @@ object CoreTests {
         HookInfo("Before", "@a and", 0).appliesTo(listOf("@a")),
         "invalid tags apply like the runtimes")
     equal(0, JvmAdapter.JAVA.parse("@Before(\"@x\")\nfun s() {}\n").size, "hooks are not steps")
+    // Every hook kind of the official Cucumber reference that takes a tag expression.
+    fun summary(hooks: List<HookInfo>) = hooks.map { it.keyword + "(" + it.tags + ")" }
+    equal(
+        listOf("BeforeStep(@a)", "AfterStep(@b)"),
+        summary(
+            JvmAdapter.JAVA.parseHooks(
+                "@BeforeStep(\"@a\") public void s() {}\n@AfterStep(\"@b\") public void t() {}\n")),
+        "jvm step hooks")
+    equal(
+        listOf("Before(@lambda)", "After(@browser and not @headless)"),
+        summary(
+            JvmAdapter.JAVA.parseHooks(
+                "Before(\"@lambda\", (Scenario s) -> { log(\"not a tag\"); });\n" +
+                    "After(\"@browser and not @headless\", 10, s -> {});\n" +
+                    "Before(() -> { log(\"@nope\"); });\n")),
+        "java8 lambda hooks: the first argument only")
+    equal(
+        listOf("After(@k1 @k2)", "Before(@k3)"),
+        summary(
+            JvmAdapter.KOTLIN.parseHooks(
+                "init {\n  After(arrayOf(\"@k1\", \"@k2\")) { s: Scenario -> }\n" +
+                    "  Before(\"@k3\") { s: Scenario -> }\n}\n")),
+        "kotlin lambda hooks")
+    equal(
+        listOf("BeforeStep(@js1)", "AfterStep(@js2)"),
+        summary(
+            JavaScriptAdapter.parseHooks(
+                "BeforeStep({tags: \"@js1\"}, async function() {});\n" +
+                    "AfterStep({tags: '@js2'}, async function() {});\n")),
+        "js step hooks")
+    equal(
+        listOf("Around(@r1)", "AfterStep(@r2)"),
+        summary(
+            RubyAdapter.parseHooks(
+                "Around('@r1') do |scenario, block|\nend\nAfterStep('@r2') do |scenario|\nend\n")),
+        "ruby Around and AfterStep")
+    // A file that only declares hooks must pass the word-index filter.
+    for ((language, text) in
+        listOf(
+            Language.JAVA to
+                "import io.cucumber.java.Before;\nclass H { @Before(\"@db\") void s() {} }",
+            Language.JAVASCRIPT to "AfterStep({tags: '@x'}, () => {});",
+            Language.RUBY to "Around('@x') do |s, b|\nend",
+            Language.PYTHON to "@before('@x')\ndef s():\n    pass\n")) check(
+        StepWords.mayContainSteps(language, text), "hooks-only ${language.name} file is read")
   }
 
   private fun comments() {

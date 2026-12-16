@@ -56,8 +56,9 @@ Works in any language, even in files the IDE only knows as plain text:
   indexed and then updated incrementally. Build output (`target/`, `build/`, ...) never
   triggers a rescan, so the icons appear together with the editor's other markers.
 - Large repositories: once the IDE has indexed the project, only files whose words (from the
-  IDE's word index) include a step keyword outside comments (`Given`, `When`, `Then`, `And`,
-  `But`, `Step`, `defineStep`, `given`, `GIVEN`, `StepDefinition`, ...) are read; the rest are
+  IDE's word index) include a step or hook keyword outside comments (`Given`, `When`, `Then`,
+  `And`, `But`, `Step`, `defineStep`, `given`, `GIVEN`, `StepDefinition`, `Before`, `After`, ...)
+  are read; the rest are
   skipped unread. Files the word index does not cover (outside project content, unknown file
   types, unsaved edits) are always read, and during indexing every file is read. On a 2,129-file
   Maven project this cut a cold step index build from ~2 s to ~0.5 s with identical results. Run

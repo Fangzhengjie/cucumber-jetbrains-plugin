@@ -14,14 +14,14 @@ import java.util.Locale
 object RubyAdapter : LanguageAdapter {
 
   private val CALL = Regex("""(?<![\w.:@${'$'}])(Given|When|Then|And|But|Step)\b\s*\(?\s*""")
-  private val HOOK = Regex("""(?<![\w.:])(Before|After)\b\s*\(?""")
+  private val HOOK = Regex("""(?<![\w.:])(Before|After|Around|AfterStep)\b\s*\(?""")
 
   override fun language(): Language = Language.RUBY
 
   override fun mayContainSteps(text: CharSequence): Boolean =
       CALL.containsMatchIn(text) || HOOK.containsMatchIn(text)
 
-  /** cucumber-ruby's `Before('@tag') do` / `After('@tag') do` blocks. */
+  /** cucumber-ruby's `Before('@tag') do`, `After`, `Around` and `AfterStep` blocks. */
   override fun parseHooks(text: String): List<HookInfo> {
     val hooks = ArrayList<HookInfo>()
     for (m in HOOK.findAll(text)) {
