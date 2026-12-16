@@ -165,6 +165,7 @@ view, or expand / collapse the tree.
 | C++ | Cucumber-CPP (Cucumber project; wire protocol) | `GIVEN("…") { }`, `WHEN`, `THEN`, `AND`, `BUT`, `STEP` | regex |
 | C++* | amp-cucumber-cpp-runner, cwt-cucumber | `STEP("…", (args))` in files including `cucumber_cpp/…`; `GIVEN(name, "…")`; `PARAMETER(…)` / `CUSTOM_PARAMETER(…)` types | amp: `^…`/`…$` = regex, else Cucumber Expression; cwt: Cucumber Expression |
 | Go | godog | `ctx.Step(`^…$`, fn)`, `.Given/.When/.Then` | regex (`(?P<name>…)` supported) |
+| Go* | gocuke, GoBDD | gocuke suite methods bound by name (`IHaveCukes` for `I have 5 cukes`; gutter icon and usages, no Ctrl+B on the name) and ``.Step(`…`)``; GoBDD ``suite.AddStep(`I add {int}`, fn)`` | regex (GoBDD placeholders `{int}`, `{float}`, `{word}`, `{text}`) |
 | Java | Cucumber-JVM | `@Given("…")` (qualified / `value =`), Java 8 `Given("…", …)`, text blocks | `^…`/`…$`/`/…/` = regex, else Cucumber Expression |
 | JavaScript / TypeScript | Cucumber.js | `Given('…', fn)`, `When(/…/, fn)`, `defineStep`, `this.Given`, `Given<World>(…)` | Cucumber Expression (strings, templates), regex (literals) |
 | Kotlin | Cucumber-JVM | annotations and `Given("…") { }`, raw `"""…"""` | as Java |
@@ -178,7 +179,7 @@ view, or expand / collapse the tree.
 Cucumber Expressions support `{int}`, `{float}`, `{word}`, `{string}`, `{}` and the numeric types,
 optional text `request(s)`, alternation `on/off` and `\` escapes. Commented-out definitions are
 ignored. The unmarked rows track Cucumber-maintained projects. The starred Rust, Python and C#
-adapters (and the second C++ row) support community-maintained frameworks.
+adapters (and the second C++ and Go rows) support community-maintained frameworks.
 
 ## Build
 
