@@ -2135,6 +2135,81 @@ object CoreTests {
                     windows = false))
             .argv,
         "go: without a godog suite the module runs as before")
+
+    // C#: Reqnroll turns tags into test categories, and the filter key follows the test framework.
+    val nunit = root.resolve("csharp-nunit")
+    write(
+        nunit.resolve("Tests/Tests.csproj"),
+        "<Project><ItemGroup><PackageReference Include=\"Reqnroll.NUnit\" Version=\"1.0.0\" />" +
+            "</ItemGroup></Project>\n")
+    val csFeature = nunit.resolve("Tests/Features/a.feature")
+    write(csFeature, "Feature: A\n\n  @slow\n  Scenario: S\n    Given x\n")
+    val xunit = root.resolve("csharp-xunit")
+    write(
+        xunit.resolve("Tests/Tests.csproj"),
+        "<Project><ItemGroup><PackageReference Include=\"Reqnroll.XUnit\" Version=\"1.0.0\" />" +
+            "</ItemGroup></Project>\n")
+    val xoFeature = xunit.resolve("Tests/Features/a.feature")
+    write(xoFeature, "Feature: A\n\n  @slow\n  Scenario: S\n    Given x\n")
+    val csPlain = root.resolve("csharp-plain")
+    write(
+        csPlain.resolve("Tests/Tests.csproj"),
+        "<Project><ItemGroup><PackageReference Include=\"NUnit\" Version=\"4.0.0\" />" +
+            "</ItemGroup></Project>\n")
+    val csPlainFeature = csPlain.resolve("Tests/Features/a.feature")
+    write(csPlainFeature, "Feature: A\n\n  @slow\n  Scenario: S\n    Given x\n")
+
+    fun cs(base: Path, feature: Path?, expression: String?) =
+        CucumberCommands.build(
+                CucumberCommands.Request(
+                    base.toString(),
+                    Language.CSHARP,
+                    if (feature == null) listOf() else listOf(slash(feature)),
+                    expression,
+                    windows = false))
+            .argv
+    equal(
+        listOf("dotnet", "test"),
+        cs(nunit, csFeature, null),
+        "cs: without tags the command is plain")
+    equal(
+        listOf("dotnet", "test", "--filter", "TestCategory=slow"),
+        cs(nunit, csFeature, "@slow"),
+        "cs: NUnit categories carry the tag")
+    equal(
+        listOf("dotnet", "test", "--filter", "Category=slow"),
+        cs(xunit, xoFeature, "@slow"),
+        "cs: xUnit uses the Category key")
+    equal(
+        listOf("dotnet", "test", "--filter", "TestCategory=slow&TestCategory=smoke"),
+        cs(nunit, csFeature, "@slow and @smoke"),
+        "cs: an and chain becomes the documented & filter")
+    equal(
+        listOf("dotnet", "test", "--filter", "TestCategory=slow|TestCategory=smoke"),
+        cs(nunit, csFeature, "@slow or @smoke"),
+        "cs: an or chain becomes the documented | filter")
+    val keyFailure =
+        failure(
+            CucumberCommands.Request(
+                csPlain.toString(),
+                Language.CSHARP,
+                listOf(slash(csPlainFeature)),
+                "@slow",
+                windows = false))
+    check(
+        keyFailure.contains("TestCategory") && keyFailure.contains("Category"),
+        "cs: an unclear framework is explained: $keyFailure")
+    val shapeFailure =
+        failure(
+            CucumberCommands.Request(
+                nunit.toString(),
+                Language.CSHARP,
+                listOf(slash(csFeature)),
+                "not @slow",
+                windows = false))
+    check(
+        shapeFailure.contains("VSTest filter"),
+        "cs: an untranslatable expression is explained, not guessed: $shapeFailure")
   }
 
   // --- localized keywords across outline / formatter / run targets -------------------------------

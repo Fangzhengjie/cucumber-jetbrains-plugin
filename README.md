@@ -164,8 +164,11 @@ view, or expand / collapse the tree.
     is narrowed with `--godog.paths=<file>` and `--godog.tags=<expression>` instead, which reaches a
     feature, a folder and a tag expression but has no scenario filter: such a run names the
     `TestingT: t` option to add rather than quietly running every feature.
-- **C#** runs every feature of the package (`dotnet test`): the plugin does not filter that runner
-  by feature or scenario yet.
+- **C#**: `dotnet test` runs every feature of the project, and a tag expression goes over as the
+  category filter Reqnroll maps tags to - `--filter "TestCategory=done"`, without the `@`, or
+  `Category` for xUnit; the key is read from the Reqnroll/SpecFlow package the project references.
+  Features and scenarios are not filtered: the generated classes and methods are named after the
+  titles rather than the files, so no documented filter names one of them faithfully.
 - **Gradle**: `-D` does not reach the test JVM, so runs add `--init-script` with a generated script that
   copies `CUCUMBER_FEATURES`, `CUCUMBER_FILTER_TAGS` and `CUCUMBER_PLUGIN` (or, when unset, the
   same `-Dcucumber.*` options of the Gradle command line, so a copied run command needs no

@@ -3,10 +3,12 @@ package io.github.fangzhengjie.cucumber.ide
 import io.github.fangzhengjie.cucumber.core.BddRunner
 import io.github.fangzhengjie.cucumber.core.BddRunners
 import io.github.fangzhengjie.cucumber.core.CucumberRs
+import io.github.fangzhengjie.cucumber.core.DotNetTest
 import io.github.fangzhengjie.cucumber.core.GoSuite
 import io.github.fangzhengjie.cucumber.core.Language
 import io.github.fangzhengjie.cucumber.core.PytestBddPlugin
 import io.github.fangzhengjie.cucumber.core.ScenarioFilter
+import io.github.fangzhengjie.cucumber.core.TagExpressions
 import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -193,12 +195,7 @@ object CucumberCommands {
       }
       Language.GO -> return goCommand(request, tags)
       Language.RUST -> return rustCommand(request, tags)
-      Language.CSHARP ->
-          return nativeCommand(
-              base,
-              first,
-              listOf("*.sln", "*.csproj"),
-              listOf("dotnet", "test") + request.extraArgs)
+      Language.CSHARP -> return dotnetCommand(request, tags)
       else -> throw CommandException("No runner for " + language.displayName() + " projects.")
     }
   }
@@ -343,6 +340,44 @@ object CucumberCommands {
       paths.add(relative.toString().replace('\\', '/'))
     }
     return paths.joinToString(",")
+  }
+
+  /**
+   * `dotnet test` of the project holding the features, carrying a tag expression as the category
+   * filter Reqnroll maps Gherkin tags to. Every feature of the project still runs: the generated
+   * class and method names come from the feature and scenario *titles*, not from their files, so no
+   * documented filter can name one feature file or scenario faithfully.
+   */
+  @Throws(CommandException::class)
+  private fun dotnetCommand(request: Request, tags: String?): RunCommand {
+    val located =
+        nativeCommand(
+            request.base,
+            request.features.firstOrNull(),
+            listOf("*.sln", "*.csproj"),
+            listOf("dotnet", "test"))
+    if (tags == null) {
+      return RunCommand(listOf("dotnet", "test") + request.extraArgs, located.workDir, located.env)
+    }
+    val key =
+        DotNetTest.categoryKey(Path.of(located.workDir))
+            ?: throw CommandException(
+                "Cannot tell whether this .NET project filters categories as TestCategory (Reqnroll " +
+                    "or SpecFlow with NUnit or MSTest) or as Category (with xUnit). Reference that " +
+                    "package in the test project to run it with a tag expression.")
+    val expression = TagExpressions.parseOrNull(tags)
+    if (expression == null) {
+      throw CommandException("Cannot read the tag expression '$tags'.")
+    }
+    val filter =
+        DotNetTest.filter(expression, key)
+            ?: throw CommandException(
+                "The tag expression '$tags' has no faithful VSTest filter: Reqnroll documents one " +
+                    "tag or a chain of tags joined by and / or, without negation or grouping.")
+    return RunCommand(
+        listOf("dotnet", "test", "--filter", filter) + request.extraArgs,
+        located.workDir,
+        located.env)
   }
 
   /** The `go test` package argument of [dir] inside [module]: `./godogs`, or `.` at the root. */
