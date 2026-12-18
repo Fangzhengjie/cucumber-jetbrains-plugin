@@ -1,5 +1,7 @@
 package io.github.fangzhengjie.cucumber
 
+import io.github.fangzhengjie.cucumber.core.BddRunner
+import io.github.fangzhengjie.cucumber.core.BddRunners
 import io.github.fangzhengjie.cucumber.core.ControllerEndpoints
 import io.github.fangzhengjie.cucumber.core.CucumberMessages
 import io.github.fangzhengjie.cucumber.core.ExpressionProblems
@@ -17,6 +19,7 @@ import io.github.fangzhengjie.cucumber.core.Outlines
 import io.github.fangzhengjie.cucumber.core.ParameterTypeSpec
 import io.github.fangzhengjie.cucumber.core.PatternKind
 import io.github.fangzhengjie.cucumber.core.Patterns
+import io.github.fangzhengjie.cucumber.core.PytestBddPlugin
 import io.github.fangzhengjie.cucumber.core.RunResults
 import io.github.fangzhengjie.cucumber.core.Snippets
 import io.github.fangzhengjie.cucumber.core.StepArguments
@@ -1617,6 +1620,193 @@ object CoreTests {
         "commands: behave")
     check(CucumberCommands.supportsMessages(Language.KOTLIN), "commands: jvm messages")
     check(!CucumberCommands.supportsMessages(Language.PYTHON), "commands: behave has no messages")
+    runnerDetection(root)
+  }
+
+  private fun runnerDetection(parent: Path) {
+    val root = parent.resolve("runners")
+    if (Files.exists(root)) {
+      Files.walk(root).use { paths ->
+        paths.sorted(Comparator.reverseOrder()).forEach { Files.delete(it) }
+      }
+    }
+    fun write(path: Path, text: String) {
+      Files.createDirectories(path.parent)
+      Files.writeString(path, text, StandardCharsets.UTF_8)
+    }
+    fun slash(path: Path): String = path.toString().replace('\\', '/')
+    fun failure(request: CucumberCommands.Request): String =
+        try {
+          CucumberCommands.build(request)
+          "no error"
+        } catch (e: CucumberCommands.CommandException) {
+          e.message ?: ""
+        }
+
+    // pytest-bdd: declared in pyproject.toml, bound in a test module, selected by the plugin.
+    val bdd = root.resolve("pytest-bdd")
+    write(
+        bdd.resolve("pyproject.toml"),
+        "[project]\ndescription = \"rules that behave\"\n" +
+            "[dependency-groups]\ndev = [\"pytest==9.2.0\", \"pytest-bdd==9.0.1\"]\n" +
+            "[tool.pytest.ini_options]\naddopts = \"-ra --cov --cov-report=xml\"\n")
+    val bddFeature = slash(bdd.resolve("tests/bdd/features/categories/sexual.feature")) + ":19"
+    equal(Language.PYTHON, CucumberCommands.detectLanguage(bdd.toString(), bddFeature), "py: lang")
+    equal(
+        BddRunner.PYTEST_BDD,
+        CucumberCommands.runner(bdd.toString(), Language.PYTHON, bddFeature),
+        "py: pytest-bdd declared, 'behave' in prose ignored")
+    val plugin = PytestBddPlugin.directory()
+    check(
+        plugin != null &&
+            Files.readString(plugin.resolve(PytestBddPlugin.MODULE + ".py"))
+                .contains("def pytest_collection_modifyitems"),
+        "py: plugin written")
+    val pytest =
+        CucumberCommands.build(
+            CucumberCommands.Request(
+                bdd.toString(), null, listOf(bddFeature), "@a and not @b", windows = false))
+    equal(
+        listOf(
+            "python",
+            "-c",
+            PytestBddPlugin.LAUNCHER,
+            plugin.toString(),
+            "-p",
+            "cucumber_jetbrains_pytest",
+            "--no-cov",
+            "--cucumber-feature=tests/bdd/features/categories/sexual.feature:19",
+            "-m",
+            "a and not b"),
+        pytest.argv,
+        "py: pytest-bdd argv")
+    equal(bdd.toString(), pytest.workDir, "py: pytest-bdd work dir")
+    equal(
+        "a and not (b or c:d)",
+        PytestBddPlugin.markExpression("@a and not (@b or @c:d)"),
+        "py: tags as marks")
+
+    // An empty virtual environment: a clear error instead of "No module named ...".
+    val venv = bdd.resolve(".venv")
+    write(venv.resolve("pyvenv.cfg"), "home = /usr/bin\ninclude-system-site-packages = false\n")
+    write(venv.resolve("bin/python"), "")
+    Files.createDirectories(venv.resolve("lib/python3.13/site-packages"))
+    val noPlugin =
+        failure(CucumberCommands.Request(bdd.toString(), Language.PYTHON, listOf(bddFeature)))
+    check(
+        noPlugin.contains("pytest-bdd") &&
+            noPlugin.contains("not installed") &&
+            noPlugin.contains("pip install pytest-bdd"),
+        "py: missing pytest-bdd: $noPlugin")
+    Files.createDirectories(venv.resolve("lib/python3.13/site-packages/pytest_bdd"))
+    equal(
+        venv.resolve("bin/python").toString(),
+        CucumberCommands.build(
+                CucumberCommands.Request(
+                    bdd.toString(), Language.PYTHON, listOf(bddFeature), windows = false))
+            .argv
+            .first(),
+        "py: venv interpreter")
+    Files.createDirectories(venv.resolve("lib/python3.13/site-packages/behave"))
+    equal(
+        BddRunner.PYTEST_BDD,
+        CucumberCommands.runner(bdd.toString(), Language.PYTHON, bddFeature),
+        "py: declared pytest-bdd beats an installed behave")
+    write(venv.resolve("pyvenv.cfg"), "include-system-site-packages = true\n")
+    Files.delete(venv.resolve("lib/python3.13/site-packages/pytest_bdd"))
+    equal(
+        "no error",
+        failure(CucumberCommands.Request(bdd.toString(), Language.PYTHON, listOf(bddFeature))),
+        "py: system site-packages: cannot tell, no error")
+
+    // behave: requirements, config files; imports decide when nothing is declared.
+    val behave = root.resolve("behave")
+    write(behave.resolve("requirements.txt"), "requests\nbehave==1.2.6  # BDD\n")
+    equal(
+        BddRunner.BEHAVE,
+        CucumberCommands.runner(behave.toString(), Language.PYTHON, null),
+        "py: behave requirement")
+    val scanned = root.resolve("scanned")
+    write(scanned.resolve("setup.py"), "setup(name='x')\n")
+    write(scanned.resolve("tests/bdd/test_steps.py"), "from pytest_bdd import given\n")
+    equal(
+        BddRunner.PYTEST_BDD,
+        CucumberCommands.runner(scanned.toString(), Language.PYTHON, null),
+        "py: pytest_bdd import")
+    write(scanned.resolve("features/environment.py"), "")
+    equal(
+        BddRunner.BEHAVE,
+        CucumberCommands.runner(scanned.toString(), Language.PYTHON, null),
+        "py: behave environment.py")
+
+    // Monorepo: the closest package.json is the project; JS runners other than cucumber-js.
+    val mono = root.resolve("mono")
+    write(mono.resolve("README.md"), "")
+    val web = mono.resolve("web")
+    write(web.resolve("package.json"), "{\"devDependencies\": {\"@cucumber/cucumber\": \"^11\"}}")
+    val webFeature = slash(web.resolve("features/a.feature")) + ":3"
+    check(
+        failure(CucumberCommands.Request(mono.toString(), null, listOf(webFeature)))
+            .contains("npm install"),
+        "js: declared, not installed")
+    Files.createDirectories(web.resolve("node_modules/@cucumber/cucumber"))
+    val webCommand =
+        CucumberCommands.build(
+            CucumberCommands.Request(mono.toString(), null, listOf(webFeature), windows = false))
+    equal(listOf("npx", "cucumber-js", "features/a.feature:3"), webCommand.argv, "js: nested argv")
+    equal(web.toString(), webCommand.workDir, "js: nested work dir")
+
+    val cypress = root.resolve("cypress")
+    write(
+        cypress.resolve("package.json"),
+        "{\"devDependencies\": {\"cypress\": \"^14\", " +
+            "\"@badeball/cypress-cucumber-preprocessor\": \"^22\"}}")
+    val cyFeature = slash(cypress.resolve("cypress/e2e/a.feature")) + ":7"
+    check(
+        failure(CucumberCommands.Request(cypress.toString(), null, listOf(cyFeature)))
+            .contains("Cypress is not installed"),
+        "js: cypress missing")
+    Files.createDirectories(cypress.resolve("node_modules/cypress"))
+    equal(
+        listOf("npx", "cypress", "run", "--spec", "cypress/e2e/a.feature", "--env", "tags=@a"),
+        CucumberCommands.build(
+                CucumberCommands.Request(
+                    cypress.toString(),
+                    Language.JAVASCRIPT,
+                    listOf(cyFeature),
+                    "@a",
+                    messagesFile = "/m.ndjson",
+                    windows = false))
+            .argv,
+        "js: cypress argv")
+    check(
+        !CucumberCommands.supportsMessages(
+            cypress.toString(), Language.JAVASCRIPT, listOf(cyFeature)),
+        "js: cypress has no messages")
+    check(
+        CucumberCommands.supportsMessages(web.toString(), Language.JAVASCRIPT, listOf(webFeature)),
+        "js: cucumber-js messages")
+
+    val playwright = root.resolve("playwright")
+    write(playwright.resolve("package.json"), "{\"devDependencies\": {\"playwright-bdd\": \"^8\"}}")
+    check(
+        failure(CucumberCommands.Request(playwright.toString(), Language.JAVASCRIPT, listOf()))
+            .contains("playwright-bdd"),
+        "js: playwright-bdd explained")
+    write(playwright.resolve("cucumber.js"), "module.exports = {}")
+    write(
+        playwright.resolve("package.json"),
+        "{\"devDependencies\": {\"playwright-bdd\": \"^8\", \"@cucumber/cucumber\": \"^11\"}}")
+    equal(
+        BddRunner.CUCUMBER_JS,
+        BddRunners.javascript(playwright),
+        "js: cucumber config wins over playwright-bdd")
+    val jest = root.resolve("jest")
+    write(jest.resolve("package.json"), "{\"devDependencies\": {\"jest-cucumber\": \"^4\"}}")
+    check(
+        failure(CucumberCommands.Request(jest.toString(), Language.JAVASCRIPT, listOf()))
+            .contains("jest-cucumber"),
+        "js: jest-cucumber explained")
   }
 
   // --- localized keywords across outline / formatter / run targets -------------------------------

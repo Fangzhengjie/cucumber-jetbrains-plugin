@@ -59,8 +59,10 @@ class CucumberRunState(
 
   override fun execute(executor: Executor, runner: ProgramRunner<*>): ExecutionResult {
     val language = configuration.resolvedLanguage()
+    val base = configuration.project.basePath
     val messages: Path? =
-        if (CucumberCommands.supportsMessages(language)) {
+        if (base != null &&
+            CucumberCommands.supportsMessages(base, language, configuration.featureTargets())) {
           try {
             Files.createTempFile("cucumber-", ".ndjson")
           } catch (e: IOException) {
