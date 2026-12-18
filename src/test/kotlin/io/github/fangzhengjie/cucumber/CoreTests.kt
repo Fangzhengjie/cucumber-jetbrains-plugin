@@ -1807,6 +1807,163 @@ object CoreTests {
         failure(CucumberCommands.Request(jest.toString(), Language.JAVASCRIPT, listOf()))
             .contains("jest-cucumber"),
         "js: jest-cucumber explained")
+
+    // Rust: cargo test carries the filters of cucumber-rs, and only to the cucumber target.
+    val cargo = root.resolve("cargo")
+    write(
+        cargo.resolve("Cargo.toml"),
+        "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[[test]]\nname = \"cucumber\"\n" +
+            "harness = false\n")
+    write(
+        cargo.resolve("tests/cucumber.rs"),
+        "use cucumber::World;\nfn main() { World::cucumber().run(\"tests/features\"); }\n")
+    val rsFeature = cargo.resolve("tests/features/book/a.feature")
+    write(
+        rsFeature,
+        "Feature: Books\n\n  Scenario: I have (5) cukes\n    Given I have 5 cukes\n\n" +
+            "  Scenario: Another one\n    Given nothing\n")
+    val rsStep = slash(rsFeature) + ":4"
+    equal(
+        listOf(
+            "cargo",
+            "test",
+            "--test",
+            "cucumber",
+            "--",
+            "--input",
+            "tests/features/book/a.feature",
+            "--name",
+            "^I have \\(5\\) cukes$"),
+        CucumberCommands.build(
+                CucumberCommands.Request(
+                    cargo.toString(), null, listOf(rsStep), "@slow", windows = false))
+            .argv,
+        "rs: scenario runs through cargo test, name wins over the tag expression")
+    equal(
+        cargo.toString(),
+        CucumberCommands.build(
+                CucumberCommands.Request(cargo.toString(), null, listOf(rsStep), windows = false))
+            .workDir,
+        "rs: cargo runs in the package directory")
+    equal(
+        listOf(
+            "cargo",
+            "test",
+            "--test",
+            "cucumber",
+            "--",
+            "--input",
+            "tests/features/book/a.feature",
+            "--tags",
+            "@slow"),
+        CucumberCommands.build(
+                CucumberCommands.Request(
+                    cargo.toString(),
+                    Language.RUST,
+                    listOf(slash(rsFeature)),
+                    "@slow",
+                    windows = false))
+            .argv,
+        "rs: whole feature, tag expression kept")
+    equal(
+        listOf("cargo", "test", "--test", "cucumber", "--", "--tags", "@slow"),
+        CucumberCommands.build(
+                CucumberCommands.Request(
+                    cargo.toString(), Language.RUST, listOf(), "@slow", windows = false))
+            .argv,
+        "rs: every feature with tags")
+    equal(
+        listOf(
+            "cargo",
+            "test",
+            "--test",
+            "cucumber",
+            "--",
+            "--input",
+            "tests/features/book/**/*.feature"),
+        CucumberCommands.build(
+                CucumberCommands.Request(
+                    cargo.toString(),
+                    Language.RUST,
+                    listOf(slash(rsFeature.parent)),
+                    windows = false))
+            .argv,
+        "rs: a feature directory becomes a glob")
+    equal(
+        listOf("cargo", "test", "--test", "cucumber"),
+        CucumberCommands.build(
+                CucumberCommands.Request(
+                    cargo.toString(), Language.RUST, listOf(), windows = false))
+            .argv,
+        "rs: every feature of the cucumber target only, no filters")
+
+    // Several cucumber targets: the path their sources name decides which one runs the feature.
+    val multi = root.resolve("cargo-multi")
+    write(
+        multi.resolve("Cargo.toml"),
+        "[package]\nname = \"multi\"\nversion = \"0.1.0\"\n\n[[test]]\nname = \"book\"\n" +
+            "harness = false\n\n[[test]]\nname = \"shop\"\nharness = false\n")
+    write(multi.resolve("tests/book.rs"), "World::cucumber().run(\"tests/features/book\");\n")
+    write(multi.resolve("tests/shop.rs"), "World::cucumber().run(\"tests/features/shop\");\n")
+    val shopFeature = slash(multi.resolve("tests/features/shop/b.feature")) + ":3"
+    write(
+        multi.resolve("tests/features/shop/b.feature"),
+        "Feature: Shop\n\n  Scenario: Buy\n    Given coins\n")
+    equal(
+        "shop",
+        CucumberCommands.build(
+                CucumberCommands.Request(
+                    multi.toString(), Language.RUST, listOf(shopFeature), windows = false))
+            .argv[3],
+        "rs: the target naming the feature path wins")
+
+    // [[test]] entries: they rename and move the target.
+    val declared = root.resolve("cargo-declared")
+    write(
+        declared.resolve("Cargo.toml"),
+        "[package]\nname = \"d\"\nversion = \"0.1.0\"\n\n[[test]]\nname = \"bdd\"\n" +
+            "path = \"features/cucumber.rs\"\nharness = false\n")
+    write(declared.resolve("features/cucumber.rs"), "World::cucumber().run(\"features\");\n")
+    val declaredFeature = slash(declared.resolve("features/a.feature")) + ":3"
+    write(declared.resolve("features/a.feature"), "Feature: A\n\n  Scenario: S\n    Given x\n")
+    equal(
+        "bdd",
+        CucumberCommands.build(
+                CucumberCommands.Request(
+                    declared.toString(), Language.RUST, listOf(declaredFeature), windows = false))
+            .argv[3],
+        "rs: [[test]] name and path are honoured")
+
+    // Nothing to scope to: the run explains itself instead of running every test of the package.
+    val unit = root.resolve("cargo-unit")
+    write(unit.resolve("Cargo.toml"), "[package]\nname = \"u\"\nversion = \"0.1.0\"\n")
+    write(unit.resolve("tests/unit.rs"), "#[test] fn adds() { assert_eq!(1 + 1, 2); }\n")
+    val unitFeature = slash(unit.resolve("features/a.feature")) + ":3"
+    write(unit.resolve("features/a.feature"), "Feature: A\n\n  Scenario: S\n    Given x\n")
+    val unitFailure =
+        failure(
+            CucumberCommands.Request(
+                unit.toString(), Language.RUST, listOf(unitFeature), windows = false))
+    check(unitFailure.contains("[[test]]"), "rs: no cucumber target explained: $unitFailure")
+
+    // The target exists but keeps libtest's harness: the flags would reach the wrong parser.
+    val libtest = root.resolve("cargo-libtest")
+    write(libtest.resolve("Cargo.toml"), "[package]\nname = \"l\"\nversion = \"0.1.0\"\n")
+    write(libtest.resolve("tests/cucumber.rs"), "World::cucumber().run(\"tests/features\");\n")
+    val libFeature = slash(libtest.resolve("tests/features/a.feature")) + ":3"
+    write(libtest.resolve("tests/features/a.feature"), "Feature: A\n\n  Scenario: S\n    Given x\n")
+    val libFailure =
+        failure(
+            CucumberCommands.Request(
+                libtest.toString(), Language.RUST, listOf(libFeature), windows = false))
+    check(libFailure.contains("harness = false"), "rs: libtest harness explained: $libFailure")
+    equal(
+        listOf("cargo", "test", "--test", "cucumber"),
+        CucumberCommands.build(
+                CucumberCommands.Request(
+                    libtest.toString(), Language.RUST, listOf(), windows = false))
+            .argv,
+        "rs: the libtest harness still takes the whole target")
   }
 
   // --- localized keywords across outline / formatter / run targets -------------------------------

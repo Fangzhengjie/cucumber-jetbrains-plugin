@@ -151,6 +151,14 @@ view, or expand / collapse the tree.
     (`cypress run --spec <file>`, whole files, tags as `--env tags=…`). playwright-bdd and
     jest-cucumber projects get a message naming their own command. A cucumber-js that is declared
     but not installed asks for `npm install`.
+  - **Rust**: `cargo test --test <target>` with the suite's own filters after `--`: `--input <glob>`
+    for the feature file (a folder becomes `<folder>/**/*.feature`), `--name <regex>` for the
+    scenario the run points at, `--tags <tagexpr>` while a tag filter is active (`--name` wins: the
+    runner declares the two conflicting). The target is the `[[test]]` entry of the suite or the
+    `tests/` file running it, so the package's unit tests are not run. A suite that keeps the
+    libtest harness stops with the `harness = false` to add, because libtest would eat those flags.
+- **Go and C#** run every feature of the package (`go test ./...`, `dotnet test`): the plugin does
+  not filter those runners by feature or scenario yet.
 - **Gradle**: `-D` does not reach the test JVM, so runs add `--init-script` with a generated script that
   copies `CUCUMBER_FEATURES`, `CUCUMBER_FILTER_TAGS` and `CUCUMBER_PLUGIN` (or, when unset, the
   same `-Dcucumber.*` options of the Gradle command line, so a copied run command needs no

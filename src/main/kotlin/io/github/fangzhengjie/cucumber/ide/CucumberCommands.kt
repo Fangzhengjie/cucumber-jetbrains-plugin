@@ -2,6 +2,8 @@ package io.github.fangzhengjie.cucumber.ide
 
 import io.github.fangzhengjie.cucumber.core.BddRunner
 import io.github.fangzhengjie.cucumber.core.BddRunners
+import io.github.fangzhengjie.cucumber.core.CucumberRs
+import io.github.fangzhengjie.cucumber.core.FeatureOutline
 import io.github.fangzhengjie.cucumber.core.Language
 import io.github.fangzhengjie.cucumber.core.PytestBddPlugin
 import java.io.IOException
@@ -194,9 +196,7 @@ object CucumberCommands {
               first,
               listOf("go.mod"),
               listOf("go", "test", "./...", "-v") + request.extraArgs)
-      Language.RUST ->
-          return nativeCommand(
-              base, first, listOf("Cargo.toml"), listOf("cargo", "test") + request.extraArgs)
+      Language.RUST -> return rustCommand(request, tags)
       Language.CSHARP ->
           return nativeCommand(
               base,
@@ -205,6 +205,80 @@ object CucumberCommands {
               listOf("dotnet", "test") + request.extraArgs)
       else -> throw CommandException("No runner for " + language.displayName() + " projects.")
     }
+  }
+
+  /**
+   * `cargo test` scoped with the filters of cucumber-rs, which sit after `--` and belong to the
+   * cucumber test binary alone: naming the target with `--test` keeps them away from the package's
+   * unit and doc tests, `--input` narrows the feature files and `--name` the scenario the run
+   * points at. Cargo starts an integration test in the package directory, so the paths are relative
+   * to it.
+   */
+  @Throws(CommandException::class)
+  private fun rustCommand(request: Request, tags: String?): RunCommand {
+    val first = request.features.firstOrNull()
+    val dir = projectDir(request.base, first, listOf("Cargo.toml"))
+    val paths = ArrayList<String>()
+    val directories = HashSet<String>()
+    for (feature in request.features) {
+      val (path, _) = JvmCommand.splitLines(relative(dir.toString(), feature))
+      paths.add(path)
+      JvmCommand.localPath(JvmCommand.splitLines(feature).first)?.let {
+        if (Files.isDirectory(it)) directories.add(path)
+      }
+    }
+    val cargo = ArrayList(listOf("cargo", "test"))
+    val target = CucumberRs.target(dir, paths.firstOrNull() ?: "")
+    if (target == null) {
+      if (paths.isEmpty() && tags == null) {
+        // Every feature of the package: plain cargo test, as the whole suite is meant to run.
+        return RunCommand(cargo + request.extraArgs, dir.toString(), mapOf())
+      }
+      throw CommandException(
+          "Cannot tell which cargo test target runs " +
+              (paths.firstOrNull() ?: "these features") +
+              ": add a [[test]] entry for the cucumber suite to Cargo.toml, or keep it under tests/.")
+    }
+    val filters = ArrayList<String>()
+    if (paths.isNotEmpty()) {
+      filters.addAll(listOf("--input", CucumberRs.inputPatternFor(paths, directories)))
+    }
+    val scenario = first?.let { scenarioName(it) }
+    if (scenario != null) {
+      // cucumber-rs declares --tags conflicts_with --name, and a scenario was asked for explicitly.
+      filters.addAll(listOf("--name", CucumberRs.nameFilter(scenario)))
+    } else if (tags != null) {
+      filters.addAll(listOf("--tags", tags))
+    }
+    if (filters.isNotEmpty() && !target.ownsCli) {
+      throw CommandException(
+          "The cargo test target '" +
+              target.name +
+              "' keeps the libtest harness, so " +
+              filters.first() +
+              " would reach libtest instead of cucumber: add harness = false to its [[test]] entry " +
+              "in Cargo.toml.")
+    }
+    cargo.addAll(listOf("--test", target.name))
+    if (filters.isNotEmpty()) {
+      cargo.add("--")
+      cargo.addAll(filters)
+    }
+    return RunCommand(cargo + request.extraArgs, dir.toString(), mapOf())
+  }
+
+  /** The scenario a `path[:line]` target points at, or null to run the whole feature. */
+  private fun scenarioName(feature: String): String? {
+    val (path, suffix) = JvmCommand.splitLines(feature)
+    val line = suffix.removePrefix(":").substringBefore(":").toIntOrNull() ?: return null
+    val local = JvmCommand.localPath(path) ?: return null
+    val text =
+        try {
+          String(Files.readAllBytes(local), StandardCharsets.UTF_8)
+        } catch (e: IOException) {
+          return null
+        }
+    return CucumberRs.scenarioAt(FeatureOutline.parse(text), line)
   }
 
   /** cucumber-js, or Cypress with the cucumber preprocessor, in the closest `package.json` dir. */
