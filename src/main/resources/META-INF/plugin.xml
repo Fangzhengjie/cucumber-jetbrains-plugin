@@ -23,6 +23,10 @@
       </li>
       <li>Find unused steps and hooks across the project</li>
       <li>Run and debug features or scenarios, with results in the test tree</li>
+      <li>
+        Runs with the project's own runner: pytest-bdd or behave for Python, Cypress for JavaScript,
+        detected from the project's dependencies
+      </li>
       <li>A Cucumber tool window to browse and filter features by text or tag expression</li>
     </ul>
     <p>
@@ -33,15 +37,54 @@
   ]]></description>
 
   <change-notes><![CDATA[
-    <h3>0.0.7</h3>
-    <p>Metadata release: refreshed plugin description and What's New. Functional changes since 0.0.5:</p>
+    <h3>0.0.8</h3>
+    <p>
+      Runs features with the project's own BDD runner, navigation to web controller endpoints, and
+      Cucumber Expressions closer to the reference.
+    </p>
     <ul>
-      <li>Data tables: column alignment on reformat, a column-count inspection, table parameters in generated step definitions, table highlighting and folding</li>
-      <li>Unused step and hook detection surfaced across the project</li>
-      <li>IDE-layer unit tests now run in CI; the tool window code is split into focused files</li>
+      <li>
+        Runner detected per project: Python picks pytest-bdd or behave from its declared dependencies,
+        Cypress projects run <code>cypress run --spec</code>, commands run in the right sub-directory
+        of a monorepo, and a runner that is declared but not installed stops with the install command
+      </li>
+      <li>
+        Navigate between web controller endpoints (Spring, JAX-RS, Micronaut, NestJS) and the feature
+        steps calling them, from either side, with gutter icons and context-menu actions
+      </li>
+      <li>Step definitions whose Cucumber Expression is invalid are reported</li>
+      <li>
+        More runners and definition styles: Go (gocuke, GoBDD), C++ (amp-cucumber-cpp-runner,
+        cwt-cucumber), C# <code>[And]</code> and <code>[But]</code> attributes, and the lambda, Scala
+        and Ruby parameter type registrations
+      </li>
+      <li>
+        Closer to the Cucumber reference: the official tag-expression grammar, official
+        <code>{float}</code> matching, alternations bounded at parameters, case-sensitive Gherkin
+        keywords
+      </li>
+      <li>
+        Gherkin fixes: Examples rows after an Examples description are kept, joined tags are split,
+        Unicode spaces are trimmed in table cells, and every tagged hook kind is detected
+      </li>
+    </ul>
+    <h3>0.0.7</h3>
+    <p>Marketplace text only: refreshed description and release notes, no functional change.</p>
+    <h3>0.0.6</h3>
+    <ul>
+      <li>
+        Data tables: column alignment on reformat, an inspection for rows whose cell count differs
+        from the header (step tables and Examples tables), and table parameters in generated step
+        definitions
+      </li>
+      <li>Highlighting and folding for table rows</li>
     </ul>
     <h3>0.0.5</h3>
-    <p>First stable-channel release: Gherkin language support, navigation, completion, formatting, step definition generation, run configurations and the Cucumber tool window.</p>
+    <p>
+      First stable-channel release: Gherkin support for about 80 dialects, navigation, completion,
+      formatting, step definition generation, run configurations, unused step and hook detection and
+      the Cucumber tool window.
+    </p>
   ]]></change-notes>
 
   <idea-version since-build="262" />
