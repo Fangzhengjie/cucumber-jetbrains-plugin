@@ -157,8 +157,14 @@ view, or expand / collapse the tree.
     runner declares the two conflicting). The target is the `[[test]]` entry of the suite or the
     `tests/` file running it, so the package's unit tests are not run. A suite that keeps the
     libtest harness stops with the `harness = false` to add, because libtest would eat those flags.
-- **Go and C#** run every feature of the package (`go test ./...`, `dotnet test`): the plugin does
-  not filter those runners by feature or scenario yet.
+  - **Go**: `go test ./<package>` names the package running the godog suite, and `-run` names the
+    scenario when that suite hands godog its `*testing.T` (`Options.TestingT: t`), which then runs
+    every scenario as a subtest - an example row runs just that row, an outline runs all of its
+    examples. A suite driven from `TestMain` has no scenario filter, so the run says to add
+    `TestingT: t` rather than quietly running every feature. godog takes its feature paths from the
+    suite's own options, so a feature or folder click runs the suite's package.
+- **C#** runs every feature of the package (`dotnet test`): the plugin does not filter that runner
+  by feature or scenario yet.
 - **Gradle**: `-D` does not reach the test JVM, so runs add `--init-script` with a generated script that
   copies `CUCUMBER_FEATURES`, `CUCUMBER_FILTER_TAGS` and `CUCUMBER_PLUGIN` (or, when unset, the
   same `-Dcucumber.*` options of the Gradle command line, so a copied run command needs no
