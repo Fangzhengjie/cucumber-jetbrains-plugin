@@ -37,6 +37,22 @@
   ]]></description>
 
   <change-notes><![CDATA[
+    <h3>0.0.9</h3>
+    <p>Rust runs now run what you clicked instead of the whole Cargo test suite.</p>
+    <ul>
+      <li>
+        <code>cargo test</code> names the cucumber test target and hands the suite's own filters
+        after <code>--</code>: <code>--input</code> picks the feature file (a folder runs its
+        features), <code>--name</code> picks the scenario - an example row runs just that row, an
+        outline runs all of its examples
+      </li>
+      <li>A feature run no longer runs the package's unit and doc tests</li>
+      <li>Tag expressions reach Rust runs through <code>--tags</code></li>
+      <li>
+        A suite whose target keeps the libtest harness stops with the <code>harness = false</code>
+        line to add, instead of failing inside cargo
+      </li>
+    </ul>
     <h3>0.0.8</h3>
     <p>
       Runs features with the project's own BDD runner, navigation to web controller endpoints, and
