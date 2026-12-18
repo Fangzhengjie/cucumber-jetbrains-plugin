@@ -95,24 +95,83 @@ object CucumberRs {
     return best
   }
 
-  /** The scenario containing [line] (1-based), or null when that line selects the whole feature. */
-  fun scenarioAt(outline: FeatureOutline.Outline, line: Int): String? =
-      outline.scenarios.firstOrNull { line >= it.line && line < it.endLine }?.name
-
   /**
-   * [name] as a `--name` regex matching that scenario and nothing else. Example rows are not named
-   * apart from their outline, so an exact match runs an outline with all of its examples — like the
-   * JVM runners do.
+   * The `--name` filter for the scenario or example row at [line] (1-based) of a feature file, or
+   * null when that line selects the whole feature.
+   *
+   * cucumber-rs filters examples by their *substituted* name (`Eat 1 cukes`, never `Eat <n>
+   * cukes`), so a literal placeholder would match nothing at all: the values of the example row
+   * being run fill the placeholders, and the outline itself becomes a pattern keeping every one of
+   * its examples. A name without placeholders stays an exact match, which runs a Scenario Outline
+   * with all of its examples - like the JVM runners do.
    */
-  fun nameFilter(name: String): String {
-    val escaped = StringBuilder("^")
-    for (char in name) {
-      if (char in REGEX_METACHARACTERS) {
+  fun nameFilterAt(text: String, line: Int): String? {
+    val scenario =
+        FeatureOutline.parse(text).scenarios.firstOrNull { line >= it.line && line < it.endLine }
+            ?: return null
+    val name = scenario.name
+    if (!name.contains('<')) {
+      return anchored(name)
+    }
+    val values = exampleValues(text, line)
+    return if (values == null) {
+      placeholderPattern(name)
+    } else {
+      anchored(Outlines.substitute(name, values))
+    }
+  }
+
+  /** The values of the Examples row written on [line], or null when no row is there. */
+  private fun exampleValues(text: String, line: Int): Map<String, String>? {
+    val starts = lineStarts(text)
+    for (scenario in Outlines.scenarios(text)) {
+      for (examples in scenario.examples) {
+        for (row in examples.rows) {
+          val first = row.firstOrNull() ?: continue
+          if (lineOf(starts, first.start) != line) {
+            continue
+          }
+          val values = LinkedHashMap<String, String>()
+          examples.header.forEachIndexed { index, header ->
+            row.getOrNull(index)?.let { values[header.text] = it.text }
+          }
+          return values
+        }
+      }
+    }
+    return null
+  }
+
+  /** [name] as a regex matching that scenario alone, metacharacters escaped. */
+  private fun anchored(name: String): String = "^${escape(name, REGEX_METACHARACTERS)}\$"
+
+  /** [name] with each `<param>` turned into `.*`, so every example of the outline matches. */
+  private fun placeholderPattern(name: String): String {
+    val pattern = StringBuilder("^")
+    var index = 0
+    while (index < name.length) {
+      val open = name.indexOf('<', index)
+      val close = if (open < 0) -1 else name.indexOf('>', open + 1)
+      if (open < 0 || close < 0) {
+        pattern.append(escape(name.substring(index), REGEX_METACHARACTERS))
+        break
+      }
+      pattern.append(escape(name.substring(index, open), REGEX_METACHARACTERS))
+      pattern.append(".*")
+      index = close + 1
+    }
+    return pattern.append('\$').toString()
+  }
+
+  private fun escape(text: String, metacharacters: String): String {
+    val escaped = StringBuilder()
+    for (char in text) {
+      if (char in metacharacters) {
         escaped.append('\\')
       }
       escaped.append(char)
     }
-    return escaped.append('$').toString()
+    return escaped.toString()
   }
 
   /** [path] as an `--input` glob that matches just that file: wildcards of the name are escaped. */
@@ -200,6 +259,30 @@ object CucumberRs {
 
   private fun stringLiterals(text: String): List<String> =
       STRING_LITERAL.findAll(text).map { it.groupValues[1] }.toList()
+
+  /** Where each 1-based line of [text] starts. */
+  private fun lineStarts(text: String): IntArray {
+    val starts = ArrayList<Int>()
+    starts.add(0)
+    for (index in text.indices) {
+      if (text[index] == '\n') {
+        starts.add(index + 1)
+      }
+    }
+    return starts.toIntArray()
+  }
+
+  /** The 1-based line holding [offset]. */
+  private fun lineOf(starts: IntArray, offset: Int): Int {
+    var line = 1
+    for (index in starts.indices) {
+      if (starts[index] > offset) {
+        break
+      }
+      line = index + 1
+    }
+    return line
+  }
 
   private fun read(file: Path): String =
       try {

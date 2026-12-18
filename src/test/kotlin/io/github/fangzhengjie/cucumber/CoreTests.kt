@@ -1821,7 +1821,9 @@ object CoreTests {
     write(
         rsFeature,
         "Feature: Books\n\n  Scenario: I have (5) cukes\n    Given I have 5 cukes\n\n" +
-            "  Scenario: Another one\n    Given nothing\n")
+            "  Scenario: Another one\n    Given nothing\n\n" +
+            "  Scenario Outline: Eat <n> cukes\n    Given I have <n> cukes\n\n" +
+            "    Examples:\n      | n |\n      | 1 |\n      | 2 |\n")
     val rsStep = slash(rsFeature) + ":4"
     equal(
         listOf(
@@ -1845,6 +1847,45 @@ object CoreTests {
                 CucumberCommands.Request(cargo.toString(), null, listOf(rsStep), windows = false))
             .workDir,
         "rs: cargo runs in the package directory")
+    // cucumber-rs filters examples by their substituted name, so a literal <n> matches nothing.
+    equal(
+        listOf(
+            "cargo",
+            "test",
+            "--test",
+            "cucumber",
+            "--",
+            "--input",
+            "tests/features/book/a.feature",
+            "--name",
+            "^Eat .* cukes$"),
+        CucumberCommands.build(
+                CucumberCommands.Request(
+                    cargo.toString(),
+                    Language.RUST,
+                    listOf(slash(rsFeature) + ":9"),
+                    windows = false))
+            .argv,
+        "rs: an outline runs every one of its examples")
+    equal(
+        listOf(
+            "cargo",
+            "test",
+            "--test",
+            "cucumber",
+            "--",
+            "--input",
+            "tests/features/book/a.feature",
+            "--name",
+            "^Eat 1 cukes$"),
+        CucumberCommands.build(
+                CucumberCommands.Request(
+                    cargo.toString(),
+                    Language.RUST,
+                    listOf(slash(rsFeature) + ":14"),
+                    windows = false))
+            .argv,
+        "rs: an example row runs just that row")
     equal(
         listOf(
             "cargo",
