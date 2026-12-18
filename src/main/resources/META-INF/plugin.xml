@@ -37,6 +37,23 @@
   ]]></description>
 
   <change-notes><![CDATA[
+    <h3>0.0.10</h3>
+    <p>Go runs do what you clicked too.</p>
+    <ul>
+      <li>
+        <code>go test</code> names the package running the godog suite instead of testing the whole
+        module
+      </li>
+      <li>
+        A scenario or an example row runs on its own when the suite runs its scenarios as subtests
+        (<code>TestingT: t</code>); an outline runs all of its examples
+      </li>
+      <li>
+        A suite driven from <code>TestMain</code> has no way to select a scenario, so the run names
+        the <code>TestingT: t</code> option to add rather than running every feature while
+        promising one
+      </li>
+    </ul>
     <h3>0.0.9</h3>
     <p>Rust runs now run what you clicked instead of the whole Cargo test suite.</p>
     <ul>
