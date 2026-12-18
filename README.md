@@ -157,12 +157,13 @@ view, or expand / collapse the tree.
     runner declares the two conflicting). The target is the `[[test]]` entry of the suite or the
     `tests/` file running it, so the package's unit tests are not run. A suite that keeps the
     libtest harness stops with the `harness = false` to add, because libtest would eat those flags.
-  - **Go**: `go test ./<package>` names the package running the godog suite, and `-run` names the
+  - **Go**: `go test ./<package>` names the package running the godog suite. `-run` names the
     scenario when that suite hands godog its `*testing.T` (`Options.TestingT: t`), which then runs
     every scenario as a subtest - an example row runs just that row, an outline runs all of its
-    examples. A suite driven from `TestMain` has no scenario filter, so the run says to add
-    `TestingT: t` rather than quietly running every feature. godog takes its feature paths from the
-    suite's own options, so a feature or folder click runs the suite's package.
+    examples. A suite binding godog's flags (`godog.BindFlags("godog.", …)`, the `TestMain` shape)
+    is narrowed with `--godog.paths=<file>` and `--godog.tags=<expression>` instead, which reaches a
+    feature, a folder and a tag expression but has no scenario filter: such a run names the
+    `TestingT: t` option to add rather than quietly running every feature.
 - **C#** runs every feature of the package (`dotnet test`): the plugin does not filter that runner
   by feature or scenario yet.
 - **Gradle**: `-D` does not reach the test JVM, so runs add `--init-script` with a generated script that
