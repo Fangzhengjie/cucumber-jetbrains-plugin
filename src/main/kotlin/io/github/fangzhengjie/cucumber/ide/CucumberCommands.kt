@@ -1,6 +1,9 @@
 package io.github.fangzhengjie.cucumber.ide
 
+import io.github.fangzhengjie.cucumber.core.BddRunner
+import io.github.fangzhengjie.cucumber.core.BddRunners
 import io.github.fangzhengjie.cucumber.core.Language
+import io.github.fangzhengjie.cucumber.core.PytestBddPlugin
 import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -54,6 +57,20 @@ object CucumberCommands {
           "Cargo.toml" to Language.RUST,
       )
 
+  private val PYTHON_MARKERS =
+      listOf(
+          "pyproject.toml",
+          "setup.py",
+          "setup.cfg",
+          "requirements.txt",
+          "behave.ini",
+          ".behaverc",
+          "pytest.ini",
+          "tox.ini",
+          "Pipfile")
+
+  private val PYTEST_COVERAGE = Regex("""(?<![\w-])--cov\b""")
+
   fun isJvm(language: Language?): Boolean =
       language == Language.JAVA ||
           language == Language.KOTLIN ||
@@ -63,6 +80,30 @@ object CucumberCommands {
   /** Whether the runner can write Cucumber Messages (needed for the test tree). */
   fun supportsMessages(language: Language?): Boolean =
       isJvm(language) || language == Language.JAVASCRIPT || language == Language.RUBY
+
+  /**
+   * Whether the project's runner for [features] writes Cucumber Messages: unlike cucumber-js, the
+   * Cypress, playwright-bdd and jest-cucumber runners of JavaScript projects do not.
+   */
+  fun supportsMessages(base: String, language: Language?, features: List<String>): Boolean =
+      supportsMessages(language) &&
+          (language != Language.JAVASCRIPT ||
+              runner(base, language, features.firstOrNull()) == BddRunner.CUCUMBER_JS)
+
+  /**
+   * The runner a [language] project uses for [feature] (null: the whole project), or null when the
+   * language has a single runner.
+   */
+  fun runner(base: String, language: Language?, feature: String?): BddRunner? =
+      when (language) {
+        Language.PYTHON -> {
+          val dir = projectDir(base, feature, PYTHON_MARKERS)
+          BddRunners.python(dir, venv(dir, Path.of(base)))
+        }
+        Language.JAVASCRIPT ->
+            BddRunners.javascript(projectDir(base, feature, listOf("package.json")))
+        else -> null
+      }
 
   /** Whether the runner understands a tag expression. */
   fun supportsTags(language: Language?): Boolean =
@@ -114,36 +155,24 @@ object CucumberCommands {
             ?: throw CommandException("Cannot detect the Cucumber runner for this project.")
     val tags = request.tags?.trim()?.takeIf { it.isNotEmpty() }
     val messages = request.messagesFile?.replace('\\', '/')
-    val features = request.features.map { relative(base, it) }
     val args = ArrayList<String>()
     when (language) {
-      Language.JAVASCRIPT -> {
-        if (Files.exists(
-            Path.of(base, "node_modules", "@cucumber", "cucumber", "bin", "cucumber.js"))) {
-          args.addAll(listOf("node", "node_modules/@cucumber/cucumber/bin/cucumber.js"))
-        } else {
-          args.addAll(listOf("npx", "cucumber-js"))
-        }
-        args.addAll(features)
-        tags?.let { args.addAll(listOf("--tags", it)) }
-        messages?.let { args.addAll(listOf("--format", "message:$it")) }
-      }
-      Language.PYTHON -> {
-        args.addAll(listOf(pythonExecutable(base, request.windows), "-m", "behave"))
-        args.addAll(features)
-        tags?.let { args.add("--tags=$it") }
-      }
+      Language.JAVASCRIPT -> return javaScriptCommand(request, tags, messages)
+      Language.PYTHON -> return pythonCommand(request, tags)
       Language.RUBY -> {
-        if (Files.exists(Path.of(base, "Gemfile"))) {
+        val dir = projectDir(base, first, listOf("Gemfile"))
+        if (Files.exists(dir.resolve("Gemfile"))) {
           args.addAll(listOf("bundle", "exec", "cucumber"))
         } else {
           args.addAll(listOf("ruby", "-S", "cucumber"))
         }
-        args.addAll(features)
+        args.addAll(request.features.map { relative(dir.toString(), it) })
         tags?.let { args.addAll(listOf("--tags", it)) }
         messages?.let {
           args.addAll(listOf("--format", "pretty", "--format", "message", "--out", it))
         }
+        args.addAll(request.extraArgs)
+        return RunCommand(args, dir.toString(), mapOf())
       }
       Language.JAVA,
       Language.KOTLIN,
@@ -176,8 +205,124 @@ object CucumberCommands {
               listOf("dotnet", "test") + request.extraArgs)
       else -> throw CommandException("No runner for " + language.displayName() + " projects.")
     }
+  }
+
+  /** cucumber-js, or Cypress with the cucumber preprocessor, in the closest `package.json` dir. */
+  @Throws(CommandException::class)
+  private fun javaScriptCommand(request: Request, tags: String?, messages: String?): RunCommand {
+    val dir = projectDir(request.base, request.features.firstOrNull(), listOf("package.json"))
+    val features = request.features.map { relative(dir.toString(), it) }
+    val args = ArrayList<String>()
+    when (BddRunners.javascript(dir)) {
+      BddRunner.CYPRESS -> {
+        if (!Files.isDirectory(dir.resolve("node_modules/cypress"))) {
+          throw CommandException("Cypress is not installed in $dir: run npm install there first.")
+        }
+        // The preprocessor runs whole feature files: it has no line filter.
+        args.addAll(listOf("npx", "cypress", "run"))
+        if (features.isNotEmpty()) {
+          args.addAll(
+              listOf("--spec", features.joinToString(",") { JvmCommand.splitLines(it).first }))
+        }
+        tags?.let { args.addAll(listOf("--env", "tags=$it")) }
+      }
+      BddRunner.PLAYWRIGHT_BDD ->
+          throw CommandException(
+              "This project runs its features with playwright-bdd, which turns them into " +
+                  "Playwright tests: run them with `npx bddgen && npx playwright test`.")
+      BddRunner.JEST_CUCUMBER ->
+          throw CommandException(
+              "This project runs its features with jest-cucumber, which loads them from Jest " +
+                  "test files: run those with `npx jest`.")
+      else -> {
+        if (BddRunners.cucumberJsNotInstalled(dir)) {
+          throw CommandException(
+              "@cucumber/cucumber is declared in $dir/package.json but not installed: " +
+                  "run npm install there first.")
+        }
+        if (Files.exists(dir.resolve("node_modules/@cucumber/cucumber/bin/cucumber.js"))) {
+          args.addAll(listOf("node", "node_modules/@cucumber/cucumber/bin/cucumber.js"))
+        } else {
+          args.addAll(listOf("npx", "cucumber-js"))
+        }
+        args.addAll(features)
+        tags?.let { args.addAll(listOf("--tags", it)) }
+        messages?.let { args.addAll(listOf("--format", "message:$it")) }
+      }
+    }
     args.addAll(request.extraArgs)
-    return RunCommand(args, base, mapOf())
+    return RunCommand(args, dir.toString(), mapOf())
+  }
+
+  /**
+   * behave, or pytest with [PytestBddPlugin] for pytest-bdd, in the closest Python project dir,
+   * with the interpreter of its virtual environment.
+   */
+  @Throws(CommandException::class)
+  private fun pythonCommand(request: Request, tags: String?): RunCommand {
+    val root = Path.of(request.base)
+    val dir = projectDir(request.base, request.features.firstOrNull(), PYTHON_MARKERS)
+    val venv = venv(dir, root)
+    val runner = BddRunners.python(dir, venv)
+    val python = venv?.let { pythonIn(it, request.windows) } ?: "python"
+    if (venv != null && BddRunners.missingFromVenv(venv, runner)) {
+      throw CommandException(
+          "This project runs its features with ${runner.label}, which is not installed in " +
+              "$venv. Install the project's test dependencies there first, e.g. " +
+              "`$python -m pip install ${BddRunners.pythonPackage(runner)}`.")
+    }
+    val features = request.features.map { relative(dir.toString(), it) }
+    val args = ArrayList<String>()
+    args.add(python)
+    if (runner == BddRunner.PYTEST_BDD) {
+      val plugin =
+          PytestBddPlugin.directory()
+              ?: throw CommandException(
+                  "Cannot write the pytest plugin to the temporary directory.")
+      args.addAll(listOf("-c", PytestBddPlugin.LAUNCHER, plugin.toString()))
+      args.addAll(listOf("-p", PytestBddPlugin.MODULE))
+      // Running a few scenarios would fail the project's coverage threshold.
+      if (pytestUsesCoverage(dir)) {
+        args.add("--no-cov")
+      }
+      features.forEach { args.add(PytestBddPlugin.OPTION + "=" + it) }
+      tags?.let { args.addAll(listOf("-m", PytestBddPlugin.markExpression(it))) }
+    } else {
+      args.addAll(listOf("-m", "behave"))
+      args.addAll(features)
+      tags?.let { args.add("--tags=$it") }
+    }
+    args.addAll(request.extraArgs)
+    return RunCommand(args, dir.toString(), mapOf())
+  }
+
+  private fun pytestUsesCoverage(dir: Path): Boolean =
+      listOf("pytest.ini", "pyproject.toml", "setup.cfg", "tox.ini").any { name ->
+        try {
+          val file = dir.resolve(name)
+          Files.isRegularFile(file) &&
+              PYTEST_COVERAGE.containsMatchIn(Files.readString(file, StandardCharsets.UTF_8))
+        } catch (e: IOException) {
+          false
+        }
+      }
+
+  /** The closest directory from [feature] up to [base] holding one of [markers], else [base]. */
+  private fun projectDir(base: String, feature: String?, markers: List<String>): Path {
+    val root = Path.of(base).toAbsolutePath().normalize()
+    var dir: Path? =
+        feature?.let { JvmCommand.localPath(JvmCommand.splitLines(it).first) }?.normalize()
+    if (dir != null && !Files.isDirectory(dir)) {
+      dir = dir.parent
+    }
+    while (dir != null && dir.startsWith(root)) {
+      val current: Path = dir
+      if (markers.any { Files.exists(current.resolve(it)) }) {
+        return current
+      }
+      dir = current.parent
+    }
+    return root
   }
 
   /** Writes [JvmCommand.GRADLE_INIT_SCRIPT] to a temporary file (once) and returns its path. */
@@ -250,17 +395,24 @@ object CucumberCommands {
     return relative + lines
   }
 
-  private fun pythonExecutable(base: String, windows: Boolean): String {
-    val candidates =
-        if (windows) listOf(".venv/Scripts/python.exe", "venv/Scripts/python.exe")
-        else listOf(".venv/bin/python", "venv/bin/python")
-    for (candidate in candidates) {
-      val path = Path.of(base, candidate)
-      if (Files.isRegularFile(path)) {
-        return path.toString()
+  /** The `.venv` or `venv` of [dir], else of [root]. */
+  private fun venv(dir: Path, root: Path): Path? {
+    for (home in listOf(dir, root.toAbsolutePath().normalize()).distinct()) {
+      for (name in listOf(".venv", "venv")) {
+        val venv = home.resolve(name)
+        if (Files.isRegularFile(venv.resolve("pyvenv.cfg")) ||
+            Files.isRegularFile(venv.resolve("bin/python")) ||
+            Files.isRegularFile(venv.resolve("Scripts/python.exe"))) {
+          return venv
+        }
       }
     }
-    return "python"
+    return null
+  }
+
+  private fun pythonIn(venv: Path, windows: Boolean): String? {
+    val path = venv.resolve(if (windows) "Scripts/python.exe" else "bin/python")
+    return if (Files.isRegularFile(path)) path.toString() else null
   }
 
   private fun isWindows(): Boolean =

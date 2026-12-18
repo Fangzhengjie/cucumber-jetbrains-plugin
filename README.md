@@ -137,18 +137,32 @@ view, or expand / collapse the tree.
   runners also get `-Dsurefire.includeJUnit5Engines=cucumber`, so each scenario runs once; with
   several runner classes only the one closest to the feature runs it); multi-module builds use
   `-pl <module> -am`. Running a module or project folder runs all of its features.
+- **Other runners** run in the closest directory above the feature that has the language's project
+  file (`package.json`, `pyproject.toml` / `requirements.txt` / …, `Gemfile`, `go.mod`, …), so
+  sub-projects of a monorepo work. Where a language has several runners, the project's own is used:
+  - **Python**: pytest-bdd or behave, from the declared dependencies (and behave configuration),
+    else the packages installed in `.venv` / `venv`, else the imports of the sources. pytest-bdd
+    runs `pytest` with a small bundled plugin (`--cucumber-feature <file>:<line>`) that keeps only
+    the chosen feature, scenario, Examples block or example row; tags become `-m` marks, and
+    `--no-cov` is added when the pytest configuration enables coverage (a coverage threshold would
+    fail runs of a few scenarios). The interpreter of `.venv` / `venv` is used; when it lacks the
+    runner, the run stops with the `pip install` to do instead of `No module named …`.
+  - **JavaScript**: cucumber-js; Cypress with `@badeball/cypress-cucumber-preprocessor`
+    (`cypress run --spec <file>`, whole files, tags as `--env tags=…`). playwright-bdd and
+    jest-cucumber projects get a message naming their own command. A cucumber-js that is declared
+    but not installed asks for `npm install`.
 - **Gradle**: `-D` does not reach the test JVM, so runs add `--init-script` with a generated script that
   copies `CUCUMBER_FEATURES`, `CUCUMBER_FILTER_TAGS` and `CUCUMBER_PLUGIN` (or, when unset, the
   same `-Dcucumber.*` options of the Gradle command line, so a copied run command needs no
   environment) to the `cucumber.*` system properties of every `Test` task (and, with JUnit Platform
   runners, limits the run to the Cucumber engine).
 - **Tags**: while a tag filter is active in the tool window, runs pass it on
-  (`-Dcucumber.filter.tags`, `CUCUMBER_FILTER_TAGS`, `--tags`).
+  (`-Dcucumber.filter.tags`, `CUCUMBER_FILTER_TAGS`, `--tags`, pytest `-m`).
 - **Test tree**: Cucumber-JVM, cucumber-js and cucumber-ruby write Cucumber Messages (`message`
   formatter, ndjson) to a temporary file that is read while the run progresses; the Run window shows
   Feature → Scenario → Step with pass/fail/skip, durations, failure messages and stack traces,
-  navigation to the `.feature` line, and **Rerun Failed Tests** (by `file:line`). behave and the
-  Go / Rust / C# runners show a plain console.
+  navigation to the `.feature` line, and **Rerun Failed Tests** (by `file:line`). behave, pytest-bdd,
+  Cypress and the Go / Rust / C# runners show a plain console.
 - **Last results in the editor**: after a run (with the test tree), the run icons of `Feature:`,
   `Scenario:` / `Scenario Outline:` lines and example rows turn green (passed), red (failed or
   ambiguous) or yellow (skipped, pending, undefined); hovering shows the result with the failing step
