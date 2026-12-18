@@ -12,33 +12,35 @@ object TagExpressions {
     fun evaluate(tags: Collection<String>): Boolean
   }
 
-  private class Tag(val name: String) : Expression {
+  // Visible inside the module so a runner can translate an expression into what its own command
+  // line understands; nothing outside the plugin can build or match on them.
+  internal data class Tag(val name: String) : Expression {
     override fun evaluate(tags: Collection<String>): Boolean = tags.contains(name)
 
     override fun toString(): String = name
   }
 
-  private class Not(val operand: Expression) : Expression {
+  internal data class Not(val operand: Expression) : Expression {
     override fun evaluate(tags: Collection<String>): Boolean = !operand.evaluate(tags)
 
     override fun toString(): String = "not ($operand)"
   }
 
-  private class And(val left: Expression, val right: Expression) : Expression {
+  internal data class And(val left: Expression, val right: Expression) : Expression {
     override fun evaluate(tags: Collection<String>): Boolean =
         left.evaluate(tags) && right.evaluate(tags)
 
     override fun toString(): String = "($left and $right)"
   }
 
-  private class Or(val left: Expression, val right: Expression) : Expression {
+  internal data class Or(val left: Expression, val right: Expression) : Expression {
     override fun evaluate(tags: Collection<String>): Boolean =
         left.evaluate(tags) || right.evaluate(tags)
 
     override fun toString(): String = "($left or $right)"
   }
 
-  private object True : Expression {
+  internal object True : Expression {
     override fun evaluate(tags: Collection<String>): Boolean = true
 
     override fun toString(): String = "true"
