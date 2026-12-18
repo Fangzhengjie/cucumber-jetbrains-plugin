@@ -2005,6 +2005,93 @@ object CoreTests {
                     libtest.toString(), Language.RUST, listOf(), windows = false))
             .argv,
         "rs: the libtest harness still takes the whole target")
+
+    // Go: a godog suite handed its *testing.T runs scenarios as subtests, which -run selects.
+    val gomod = root.resolve("godog")
+    write(gomod.resolve("go.mod"), "module app\n\ngo 1.21\n")
+    write(
+        gomod.resolve("godogs/suite_test.go"),
+        "package godogs_test\n\nimport (\n\t\"testing\"\n\n\t\"github.com/cucumber/godog\"\n)\n\n" +
+            "func TestFeatures(t *testing.T) {\n\tsuite := godog.TestSuite{Options: " +
+            "&godog.Options{Format: \"pretty\", Paths: []string{\"features\"}, TestingT: t}}\n" +
+            "\tif suite.Run() != 0 {\n\t\tt.Fatal(\"non-zero\")\n\t}\n}\n\n" +
+            "func TestOther(t *testing.T) {}\n")
+    val goFeature = gomod.resolve("features/book/a.feature")
+    write(
+        goFeature,
+        "Feature: Books\n\n  Scenario: I have (5) cukes\n    Given I have 5 cukes\n\n" +
+            "  Scenario: Another one\n    Given nothing\n\n" +
+            "  Scenario Outline: Eat <n> cukes\n    Given I have <n> cukes\n\n" +
+            "    Examples:\n      | n |\n      | 1 |\n      | 2 |\n")
+    fun goArgs(line: Int?) =
+        CucumberCommands.build(
+                CucumberCommands.Request(
+                    gomod.toString(),
+                    Language.GO,
+                    listOf(slash(goFeature) + if (line == null) "" else ":$line"),
+                    windows = false))
+            .argv
+    equal(
+        listOf("go", "test", "./godogs", "-v", "-run", "^TestFeatures$/^I have \\(5\\) cukes$"),
+        goArgs(4),
+        "go: the scenario runs as a subtest of the suite's package")
+    equal(
+        listOf("go", "test", "./godogs", "-v", "-run", "^TestFeatures$/^Eat .* cukes$"),
+        goArgs(9),
+        "go: an outline runs every one of its examples")
+    equal(
+        listOf("go", "test", "./godogs", "-v", "-run", "^TestFeatures$/^Eat 1 cukes$"),
+        goArgs(14),
+        "go: an example row runs just that row")
+    equal(
+        listOf("go", "test", "./godogs", "-v"),
+        goArgs(null),
+        "go: a feature narrows to its package")
+    check(
+        !CucumberCommands.build(
+                CucumberCommands.Request(
+                    gomod.toString(), Language.GO, listOf(slash(goFeature)), windows = false))
+            .argv
+            .contains("./..."),
+        "go: the whole module is not tested for one feature")
+
+    // A suite driven from TestMain binds godog's flags and has no scenario filter to offer.
+    val gomain = root.resolve("godog-main")
+    write(gomain.resolve("go.mod"), "module m\n\ngo 1.21\n")
+    write(
+        gomain.resolve("godogs/main_test.go"),
+        "package godogs_test\n\nimport (\n\t\"testing\"\n\n\t\"github.com/cucumber/godog\"\n)\n\n" +
+            "var opts = godog.Options{}\n\n" +
+            "func init() { godog.BindCommandLineFlags(\"godog.\", &opts) }\n\n" +
+            "func TestMain(m *testing.M) {\n\tgodog.TestSuite{Options: &opts}.Run()\n}\n")
+    val mainFeature = gomain.resolve("features/a.feature")
+    write(mainFeature, "Feature: A\n\n  Scenario: S\n    Given x\n")
+    val mainFailure =
+        failure(
+            CucumberCommands.Request(
+                gomain.toString(), Language.GO, listOf(slash(mainFeature) + ":3"), windows = false))
+    check(
+        mainFailure.contains("TestingT: t"),
+        "go: a suite without subtests says what to add: $mainFailure")
+
+    // Nothing runs godog here: the module's tests, as before.
+    val plain = root.resolve("go-plain")
+    write(plain.resolve("go.mod"), "module p\n\ngo 1.21\n")
+    write(
+        plain.resolve("pkg/x_test.go"),
+        "package p\n\nimport \"testing\"\n\n" + "func TestX(t *testing.T) {}\n")
+    val plainFeature = plain.resolve("features/a.feature")
+    write(plainFeature, "Feature: A\n\n  Scenario: S\n    Given x\n")
+    equal(
+        listOf("go", "test", "./...", "-v"),
+        CucumberCommands.build(
+                CucumberCommands.Request(
+                    plain.toString(),
+                    Language.GO,
+                    listOf(slash(plainFeature) + ":3"),
+                    windows = false))
+            .argv,
+        "go: without a godog suite the module runs as before")
   }
 
   // --- localized keywords across outline / formatter / run targets -------------------------------

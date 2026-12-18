@@ -3,8 +3,10 @@ package io.github.fangzhengjie.cucumber.ide
 import io.github.fangzhengjie.cucumber.core.BddRunner
 import io.github.fangzhengjie.cucumber.core.BddRunners
 import io.github.fangzhengjie.cucumber.core.CucumberRs
+import io.github.fangzhengjie.cucumber.core.GoSuite
 import io.github.fangzhengjie.cucumber.core.Language
 import io.github.fangzhengjie.cucumber.core.PytestBddPlugin
+import io.github.fangzhengjie.cucumber.core.ScenarioFilter
 import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -189,12 +191,7 @@ object CucumberCommands {
         val command = JvmCommand.build(base, request.features, options, request.windows)
         return RunCommand(command.argv + request.extraArgs, command.workDir, command.env)
       }
-      Language.GO ->
-          return nativeCommand(
-              base,
-              first,
-              listOf("go.mod"),
-              listOf("go", "test", "./...", "-v") + request.extraArgs)
+      Language.GO -> return goCommand(request)
       Language.RUST -> return rustCommand(request, tags)
       Language.CSHARP ->
           return nativeCommand(
@@ -266,6 +263,50 @@ object CucumberCommands {
     return RunCommand(cargo + request.extraArgs, dir.toString(), mapOf())
   }
 
+  /**
+   * `go test` pointed at the package running the godog suite instead of the whole module, with
+   * `-run` naming the scenario when that suite runs scenarios as subtests. Neither godog shape can
+   * be pointed at a single feature file when the suite lists its `Options.Paths` in code, which is
+   * what the documented suites do, so a feature or folder click runs the suite's package.
+   */
+  @Throws(CommandException::class)
+  private fun goCommand(request: Request): RunCommand {
+    val first = request.features.firstOrNull()
+    val module = projectDir(request.base, first, listOf("go.mod"))
+    val suite =
+        if (Files.exists(module.resolve("go.mod")))
+            GoSuite.pick(GoSuite.suites(module), localOf(first))
+        else null
+    if (suite == null) {
+      // Nothing identified as a godog suite: the module's tests, as before.
+      return RunCommand(
+          listOf("go", "test", "./...", "-v") + request.extraArgs, module.toString(), mapOf())
+    }
+    val packagePath = packageArgument(module, suite.source.parent)
+    val argv = ArrayList(listOf("go", "test", packagePath, "-v"))
+    val scenario = first?.let { scenarioFilter(it) }
+    if (scenario != null) {
+      if (!suite.subtests || suite.testFunction == null) {
+        throw CommandException(
+            relative(module.toString(), suite.source.toString()) +
+                " runs its godog suite without subtests, which cannot select a scenario. Add " +
+                "`TestingT: t` to the godog.Options of that suite, or run the package.")
+      }
+      argv.addAll(listOf("-run", "^" + suite.testFunction + "$/" + scenario))
+    }
+    argv.addAll(request.extraArgs)
+    return RunCommand(argv, module.toString(), mapOf())
+  }
+
+  /** The `go test` package argument of [dir] inside [module]: `./godogs`, or `.` at the root. */
+  private fun packageArgument(module: Path, dir: Path): String {
+    val relative = module.relativize(dir).toString().replace('\\', '/')
+    return if (relative.isEmpty()) "." else "./$relative"
+  }
+
+  private fun localOf(feature: String?): Path? =
+      feature?.let { JvmCommand.localPath(JvmCommand.splitLines(it).first) }
+
   /** The `--name` filter for a `path[:line]` target, or null to run the whole feature. */
   private fun scenarioFilter(feature: String): String? {
     val (path, suffix) = JvmCommand.splitLines(feature)
@@ -277,7 +318,7 @@ object CucumberCommands {
         } catch (e: IOException) {
           return null
         }
-    return CucumberRs.nameFilterAt(text, line)
+    return ScenarioFilter.at(text, line)
   }
 
   /** cucumber-js, or Cypress with the cucumber preprocessor, in the closest `package.json` dir. */
