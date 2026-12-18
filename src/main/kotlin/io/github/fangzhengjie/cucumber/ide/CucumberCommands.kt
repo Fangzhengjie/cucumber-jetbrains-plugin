@@ -191,7 +191,7 @@ object CucumberCommands {
         val command = JvmCommand.build(base, request.features, options, request.windows)
         return RunCommand(command.argv + request.extraArgs, command.workDir, command.env)
       }
-      Language.GO -> return goCommand(request)
+      Language.GO -> return goCommand(request, tags)
       Language.RUST -> return rustCommand(request, tags)
       Language.CSHARP ->
           return nativeCommand(
@@ -264,13 +264,22 @@ object CucumberCommands {
   }
 
   /**
-   * `go test` pointed at the package running the godog suite instead of the whole module, with
-   * `-run` naming the scenario when that suite runs scenarios as subtests. Neither godog shape can
-   * be pointed at a single feature file when the suite lists its `Options.Paths` in code, which is
-   * what the documented suites do, so a feature or folder click runs the suite's package.
+   * `go test` pointed at the package running the godog suite instead of the whole module, narrowed
+   * further by whatever that suite can actually receive.
+   *
+   * Which narrowing exists follows from how the suite reaches `go test`, read from its own source:
+   * a suite handed its `*testing.T` runs each scenario as a subtest, which `-run` selects; a suite
+   * binding godog's flags (`godog.BindFlags("godog.", …)`) takes `--godog.paths=` and
+   * `--godog.tags=` - godog splits the paths on `,` and opens them relative to the directory `go
+   * test` starts the binary in, which is the package directory rather than the module root. A suite
+   * that is neither cannot be given a tag expression, which is said instead of quietly running the
+   * whole package.
+   *
+   * The flags go after the package argument: `go test --godog.tags=@wip ./pkg` never reaches the
+   * binary, `go test` itself fails on it.
    */
   @Throws(CommandException::class)
-  private fun goCommand(request: Request): RunCommand {
+  private fun goCommand(request: Request, tags: String?): RunCommand {
     val first = request.features.firstOrNull()
     val module = projectDir(request.base, first, listOf("go.mod"))
     val suite =
@@ -282,10 +291,12 @@ object CucumberCommands {
       return RunCommand(
           listOf("go", "test", "./...", "-v") + request.extraArgs, module.toString(), mapOf())
     }
-    val packagePath = packageArgument(module, suite.source.parent)
-    val argv = ArrayList(listOf("go", "test", packagePath, "-v"))
+    val packageDir = suite.source.parent
+    val argv = ArrayList(listOf("go", "test", packageArgument(module, packageDir), "-v"))
     val scenario = first?.let { scenarioFilter(it) }
     if (scenario != null) {
+      // The scenario is the more specific request, so no tag expression is offered next to it - the
+      // rule of the Rust runs, where cucumber-rs declares the two options conflicting.
       if (!suite.subtests || suite.testFunction == null) {
         throw CommandException(
             relative(module.toString(), suite.source.toString()) +
@@ -293,9 +304,45 @@ object CucumberCommands {
                 "`TestingT: t` to the godog.Options of that suite, or run the package.")
       }
       argv.addAll(listOf("-run", "^" + suite.testFunction + "$/" + scenario))
+    } else if (suite.flagPrefix != null) {
+      featureArgument(packageDir, request.features)?.let {
+        argv.add("--" + suite.flagPrefix + "paths=" + it)
+      }
+      tags?.let { argv.add("--" + suite.flagPrefix + "tags=" + it) }
+    } else if (tags != null) {
+      throw CommandException(
+          relative(module.toString(), suite.source.toString()) +
+              " binds no godog flags, so no tag " +
+              "expression can reach it. Bind them with `godog.BindCommandLineFlags(\"godog.\", " +
+              "&opts)` and parse them in TestMain, or set Options.Tags in the suite.")
     }
     argv.addAll(request.extraArgs)
     return RunCommand(argv, module.toString(), mapOf())
+  }
+
+  /**
+   * [features] as one godog `paths` value: comma separated and relative to [packageDir], where `go
+   * test` starts the binary. null when there is nothing to pass, or a name would break the list.
+   */
+  private fun featureArgument(packageDir: Path, features: List<String>): String? {
+    if (features.isEmpty()) {
+      return null
+    }
+    val paths = ArrayList<String>()
+    for (feature in features) {
+      val local = localOf(feature)?.normalize() ?: return null
+      if (local.toString().contains(',')) {
+        return null
+      }
+      val relative =
+          try {
+            packageDir.normalize().relativize(local)
+          } catch (e: IllegalArgumentException) {
+            return null
+          }
+      paths.add(relative.toString().replace('\\', '/'))
+    }
+    return paths.joinToString(",")
   }
 
   /** The `go test` package argument of [dir] inside [module]: `./godogs`, or `.` at the root. */

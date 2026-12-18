@@ -2073,6 +2073,49 @@ object CoreTests {
     check(
         mainFailure.contains("TestingT: t"),
         "go: a suite without subtests says what to add: $mainFailure")
+    // The same suite binds godog's flags, so paths and tags can reach it - relative to the package
+    // directory, which is where go test starts the binary.
+    equal(
+        listOf("go", "test", "./godogs", "-v", "--godog.paths=../features/a.feature"),
+        CucumberCommands.build(
+                CucumberCommands.Request(
+                    gomain.toString(), Language.GO, listOf(slash(mainFeature)), windows = false))
+            .argv,
+        "go: a bound suite is pointed at the feature file")
+    equal(
+        listOf(
+            "go",
+            "test",
+            "./godogs",
+            "-v",
+            "--godog.paths=../features/a.feature",
+            "--godog.tags=@slow"),
+        CucumberCommands.build(
+                CucumberCommands.Request(
+                    gomain.toString(),
+                    Language.GO,
+                    listOf(slash(mainFeature)),
+                    "@slow",
+                    windows = false))
+            .argv,
+        "go: a bound suite takes the tag expression as well")
+    equal(
+        listOf("go", "test", "./godogs", "-v", "--godog.tags=@slow"),
+        CucumberCommands.build(
+                CucumberCommands.Request(
+                    gomain.toString(), Language.GO, listOf(), "@slow", windows = false))
+            .argv,
+        "go: every feature of a bound suite, with tags")
+    check(
+        failure(
+                CucumberCommands.Request(
+                    gomod.toString(),
+                    Language.GO,
+                    listOf(slash(goFeature)),
+                    "@slow",
+                    windows = false))
+            .contains("BindCommandLineFlags"),
+        "go: a suite without bound flags says how to filter tags")
 
     // Nothing runs godog here: the module's tests, as before.
     val plain = root.resolve("go-plain")
