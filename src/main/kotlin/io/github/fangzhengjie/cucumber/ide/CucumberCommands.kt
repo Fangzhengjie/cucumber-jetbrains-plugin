@@ -3,7 +3,6 @@ package io.github.fangzhengjie.cucumber.ide
 import io.github.fangzhengjie.cucumber.core.BddRunner
 import io.github.fangzhengjie.cucumber.core.BddRunners
 import io.github.fangzhengjie.cucumber.core.CucumberRs
-import io.github.fangzhengjie.cucumber.core.FeatureOutline
 import io.github.fangzhengjie.cucumber.core.Language
 import io.github.fangzhengjie.cucumber.core.PytestBddPlugin
 import java.io.IOException
@@ -243,10 +242,10 @@ object CucumberCommands {
     if (paths.isNotEmpty()) {
       filters.addAll(listOf("--input", CucumberRs.inputPatternFor(paths, directories)))
     }
-    val scenario = first?.let { scenarioName(it) }
+    val scenario = first?.let { scenarioFilter(it) }
     if (scenario != null) {
       // cucumber-rs declares --tags conflicts_with --name, and a scenario was asked for explicitly.
-      filters.addAll(listOf("--name", CucumberRs.nameFilter(scenario)))
+      filters.addAll(listOf("--name", scenario))
     } else if (tags != null) {
       filters.addAll(listOf("--tags", tags))
     }
@@ -267,8 +266,8 @@ object CucumberCommands {
     return RunCommand(cargo + request.extraArgs, dir.toString(), mapOf())
   }
 
-  /** The scenario a `path[:line]` target points at, or null to run the whole feature. */
-  private fun scenarioName(feature: String): String? {
+  /** The `--name` filter for a `path[:line]` target, or null to run the whole feature. */
+  private fun scenarioFilter(feature: String): String? {
     val (path, suffix) = JvmCommand.splitLines(feature)
     val line = suffix.removePrefix(":").substringBefore(":").toIntOrNull() ?: return null
     val local = JvmCommand.localPath(path) ?: return null
@@ -278,7 +277,7 @@ object CucumberCommands {
         } catch (e: IOException) {
           return null
         }
-    return CucumberRs.scenarioAt(FeatureOutline.parse(text), line)
+    return CucumberRs.nameFilterAt(text, line)
   }
 
   /** cucumber-js, or Cypress with the cucumber preprocessor, in the closest `package.json` dir. */
