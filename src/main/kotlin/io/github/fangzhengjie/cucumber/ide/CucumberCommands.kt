@@ -110,10 +110,6 @@ object CucumberCommands {
         else -> null
       }
 
-  /** Whether the runner understands a tag expression. */
-  fun supportsTags(language: Language?): Boolean =
-      supportsMessages(language) || language == Language.PYTHON
-
   /** The runner of the closest build file above [featurePath] (inside [base]), else of [base]. */
   fun detectLanguage(base: String, featurePath: String?): Language? {
     val root = Path.of(base).toAbsolutePath().normalize()
@@ -373,7 +369,9 @@ object CucumberCommands {
         DotNetTest.filter(expression, key)
             ?: throw CommandException(
                 "The tag expression '$tags' has no faithful VSTest filter: Reqnroll documents one " +
-                    "tag or a chain of tags joined by and / or, without negation or grouping.")
+                    "tag or a chain of tags joined by and / or, without negation or grouping. " +
+                    "Express it that way, or clear the tag filter to run every feature of the " +
+                    "project.")
     return RunCommand(
         listOf("dotnet", "test", "--filter", filter) + request.extraArgs,
         located.workDir,
