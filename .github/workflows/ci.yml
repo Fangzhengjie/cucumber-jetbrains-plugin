@@ -26,11 +26,43 @@ jobs:
           path: ~/.cache/cucumber-core-tests-deps
           key: core-tests-deps-kotlin-2.3.20
 
+      # Caches ktfmt and the Gradle plugins, so the formatting check does not download them on
+      # every run (a failed download used to fail the check without any visible cause).
+      - uses: gradle/actions/setup-gradle@v4
+
       - name: Compile and run the dependency-free self-test suite
-        run: sh scripts/run-core-tests.sh
+        shell: bash
+        run: |
+          set -o pipefail
+          sh scripts/run-core-tests.sh 2>&1 | tee core-tests.log || {
+            python3 scripts/ci-annotate.py core core-tests.log
+            exit 1
+          }
 
       - name: Check formatting (ktfmt)
-        run: ./gradlew --no-daemon spotlessCheck
+        # Also runs when the tests failed, so both problems are reported at once.
+        if: success() || failure()
+        shell: bash
+        run: |
+          set -o pipefail
+          attempt=0
+          while true; do
+            if ./gradlew --no-daemon spotlessCheck 2>&1 | tee spotless.log; then
+              break
+            fi
+            # Maven Central answers 429 now and then, and a dependency that could not be downloaded
+            # is not a formatting problem: retry that before believing the failure.
+            if grep -qE "Too Many Requests|Could not resolve|Could not GET|Connection reset" spotless.log &&
+                [ "$attempt" -lt 4 ]; then
+              attempt=$((attempt + 1))
+              echo "ktfmt could not be downloaded, retry $attempt of 4"
+              sleep 25
+              continue
+            fi
+            ./gradlew --no-daemon --quiet spotlessApply || true
+            python3 scripts/ci-annotate.py format
+            exit 1
+          done
 
   build-plugin:
     name: Build plugin zip
@@ -70,6 +102,20 @@ jobs:
 
       - name: Run the IDE-layer unit tests
         run: ./gradlew --no-daemon test -PplatformLocalPath="$HOME/ide"
+
+      - name: Report failed tests
+        if: failure()
+        run: python3 scripts/ci-annotate.py junit build/test-results/test
+
+      - name: Keep the test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            build/reports/tests/test/
+            build/test-results/test/
+          if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v4
         with:
