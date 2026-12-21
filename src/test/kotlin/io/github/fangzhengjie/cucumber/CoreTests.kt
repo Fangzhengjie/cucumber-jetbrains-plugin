@@ -2208,7 +2208,7 @@ object CoreTests {
                 "not @slow",
                 windows = false))
     check(
-        shapeFailure.contains("VSTest filter"),
+        shapeFailure.contains("VSTest filter") && shapeFailure.contains("clear the tag filter"),
         "cs: an untranslatable expression is explained, not guessed: $shapeFailure")
   }
 
