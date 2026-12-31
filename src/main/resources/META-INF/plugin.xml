@@ -37,6 +37,19 @@
   ]]></description>
 
   <change-notes><![CDATA[
+    <h3>0.0.12</h3>
+    <p>Step definitions load in projects whose packages sit under a vendor directory.</p>
+    <ul>
+      <li>
+        A <code>vendor</code> directory is only skipped above <code>src</code> now. Projects
+        whose packages live under a <code>vendor</code> segment loaded no step definitions at
+        all before
+      </li>
+      <li>
+        The C# refusal for a tag expression that cannot be expressed as a category filter now
+        says how to express it, or to clear the tag filter
+      </li>
+    </ul>
     <h3>0.0.11</h3>
     <p>Tags reach the Go and C# runners.</p>
     <ul>
