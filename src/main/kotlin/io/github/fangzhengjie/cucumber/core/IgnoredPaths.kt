@@ -7,12 +7,13 @@ package io.github.fangzhengjie.cucumber.core
  * Paths are always relative to a project or content root, so the location of the project itself
  * (e.g. `C:/work/build/my-service`) never matters. Build output names (`build`, `target`, ...) only
  * count above the first `src` directory: `module/build/` is output, but
- * `src/test/java/com/acme/build/` is source.
+ * `src/test/java/com/acme/build/` is source. `vendor` is the same: it holds dependencies only above
+ * `src`, and below it the name is a perfectly ordinary package (`com/acme/vendor/`).
  */
 object IgnoredPaths {
 
-  private val ALWAYS = setOf("node_modules", "vendor", "venv", "site-packages", "__pycache__")
-  private val OUTPUT = setOf("target", "build", "out", "bin", "obj", "dist")
+  private val ALWAYS = setOf("node_modules", "venv", "site-packages", "__pycache__")
+  private val OUTPUT = setOf("target", "build", "out", "bin", "obj", "dist", "vendor")
 
   /** Whether the file at `relativePath` (`/`- or `\`-separated, file name last) is skipped. */
   @JvmStatic

@@ -84,6 +84,7 @@ object CoreTests {
     featureOutline()
     cucumberMessages()
     runCommands()
+    ignoredPaths()
     localizedStructure()
     controllerEndpoints()
     cppRunners()
@@ -2573,6 +2574,34 @@ object CoreTests {
   }
 
   /** GoBDD and gocuke (official installation page) next to godog. */
+  private fun ignoredPaths() {
+    // `vendor` holds dependencies only above `src`; below it the name is a package. Skipping it
+    // unconditionally hid every step definition of a project whose package ends in `vendor`.
+    check(
+        IgnoredPaths.isIgnored("vendor/gopkg.in/yaml.v3/yaml.go"),
+        "a root vendor directory is skipped")
+    check(
+        IgnoredPaths.isIgnoredDirectory("vendor"),
+        "the vendor directory itself is skipped above src")
+    check(
+        !IgnoredPaths.isIgnored("src/test/java/com/acme/vendor/management/ApiSteps.java"),
+        "a vendor package under src is source")
+    check(
+        !IgnoredPaths.isIgnoredDirectory("src/test/java/com/acme/vendor"),
+        "a vendor package directory under src is source")
+    // The other dependency names stay skipped everywhere.
+    check(
+        IgnoredPaths.isIgnored("node_modules/@cucumber/cucumber/index.js"),
+        "node_modules is skipped")
+    check(IgnoredPaths.isIgnored("venv/lib/python/site-packages/x.py"), "a venv is skipped")
+    // Build output, as before.
+    check(IgnoredPaths.isIgnored("target/classes/Widget.class"), "target output is skipped")
+    check(
+        !IgnoredPaths.isIgnored("src/main/java/com/acme/build/Widget.java"),
+        "a build package under src is source")
+    check(IgnoredPaths.isIgnored(".git/objects/ab"), "hidden directories are skipped")
+  }
+
   private fun goRunners() {
     fun parsed(text: String) = Language.GO.adapter().parse(text)
     val gobdd =
